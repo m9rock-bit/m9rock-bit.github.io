@@ -274,7 +274,8 @@ const PROGRAM=[
   {id:"crm", name:"クランチ（マシン）",         r:"B", w:18,   reps:10, cap:14, step:2.5,  unit:"kg", memo:"みぞおちを丸める意識。息を吐きながら1秒で縮める→1秒止め→2秒で戻す。お腹の上が縮む感覚。腰や首で引かない"},
   {id:"che", name:"チェストプレス（マシン）",   r:"C", w:17.5, reps:8,  cap:12, step:2.5,  unit:"kg", memo:"肩甲骨を寄せて胸を張る。肘は肩より少し下。1秒で押す→胸が伸びるところまで2秒で戻す。胸の外側が張る感覚。肘はロックしない"},
   {id:"rdl", name:"ルーマニアンデッドリフト",   r:"C", w:24,   reps:12, cap:15, step:2.5,  unit:"kg", memo:"パワーグリップを巻き、持ったら指の力を抜く。膝は軽く曲げて固定、お尻を真後ろへ。3秒で下ろす→もも裏が伸びたところで1秒止め→お尻を前へ押して1〜2秒で立つ。もも裏が引っ張られる感覚。腰が疲れたら深すぎ"},
-  {id:"bic", name:"バイシクルクランチ",         r:"C", w:0,    reps:15, cap:20, step:0,    unit:"自重", memo:"腰を床に押しつけたまま。1秒でひねって肩を反対の膝へ→1秒止め→戻して反対側。脇腹がねじれて縮む感覚。肘だけ振らない"}
+  {id:"bic", name:"リバースクランチ（ベンチ）",   r:"C", w:0,    reps:12, cap:15, step:0,    unit:"自重", bench:true,
+   memo:"ベンチに仰向け、頭側のベンチの端を両手で持つ。膝を90度に曲げ、2秒で骨盤を丸めてお尻を浮かせる→1秒止め→2秒で下ろす。下腹が縮む感覚。脚を振って勢いで上げない"}   /* v35: 11/27 提案の②。id は bic のまま（記録・前回値をつなぐ） */
 ];
 
 /* ---------- v4（2026-08-19）: 環境ごとの代替種目 ----------
@@ -287,6 +288,11 @@ const ENVS = [
   {id:"home_none", label:"🏠 自宅（器具なし）"}
 ];
 const ALT = {
+  /* v35: ジムはリバースクランチ（ベンチ）に替えた。自宅はベンチが無いので元のバイシクルクランチのまま */
+  bic:{
+    home_db:  {name:"バイシクルクランチ", w:0, reps:15, cap:20, step:0, unit:"自重", bench:false, memo:"腰を床に押しつけたまま。1秒でひねって肩を反対の膝へ→1秒止め→戻して反対側。脇腹がねじれて縮む感覚。肘だけ振らない"},
+    home_none:{name:"バイシクルクランチ", w:0, reps:15, cap:20, step:0, unit:"自重", bench:false, memo:"腰を床に押しつけたまま。1秒でひねって肩を反対の膝へ→1秒止め→戻して反対側。脇腹がねじれて縮む感覚。肘だけ振らない"}
+  },
   tri:{
     home_db:  {name:"ダンベルトライセップエクステンション（片手ずつ）", w:3,  reps:12, cap:16, step:0.5, unit:"kg", memo:"肘を高く固定し、前腕だけを動かします"},
     home_none:{name:"ナロープッシュアップ（膝つき可）",                 w:0,  reps:10, cap:15, step:0,   unit:"自重", memo:"手は肩幅より少し狭く。きつい場合は膝をついて構いません"}
@@ -356,7 +362,7 @@ const CARDIO_DEF={
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v33 ・ 2026-11-14";
+const APPVER="B.M.C. ジム v36 ・ 2026-11-27";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
 
@@ -440,6 +446,9 @@ if(!DB.sessions) DB.sessions=[];
 if(DB.active===undefined) DB.active=null;
 if(!DB.settings) DB.settings={};
 if(typeof DB.settings.rest!=="number") DB.settings.rest=REST_DEF;
+/* v35（2026-11-27・提案_2026-11-27_gym ①）: 休憩を iPhone 標準のタイマーでも鳴らす。routine と同じショートカット（既定名「ルーティンタイマー」）に秒数を渡す。既定はオン。 */
+if(typeof DB.settings.restIph!=="boolean") DB.settings.restIph=true;
+if(typeof DB.settings.restSc!=="string" || !DB.settings.restSc.trim()) DB.settings.restSc="ルーティンタイマー";
 /* v25 (2026-10-24 ご依頼「朝の運動がおわったら、自動で記録を配信」): 既定はオン。 */
 if(typeof DB.settings.autoSend!=="boolean") DB.settings.autoSend=true;
 /* v3: 種目ごとのセット数。既定（3）の種目はキーを持たない＝古い控えを貼り戻しても壊れない。
@@ -582,6 +591,25 @@ function fmtSet(e,s){
   if(ld==="band") return "バンド "+(s.bd || "—");
   return (Math.round((s.w||0)*100)/100)+"kg";
 }
+/* v36 (2026-11-27): 種目ごとの目安を、セッション中に種目名のすぐ下へ1枚（提案_2026-11-27_gym ④）。
+   数字は新しく決めず、プログラム（reps＝目安・cap＝上限・step＝刻み）・いまのセット数・前回の記録（同じ負荷の種類のときだけ重さを引き継ぐ）から出す。
+   上げる合図は progressReady と同じ「上限回数×セット数が2回続いたら」。 */
+function guideLine(e,l,id){
+  if(!e || e.gone) return "";
+  const ld=loadOf(e);
+  const same = l ? ((l.ld||ld)===ld) : false;
+  const w = (same && typeof l.w==="number") ? l.w : e.w;
+  const load = fmtW(e,w,(same && l.bd) ? l.bd : "");
+  const n=setsOf(id);
+  const up = (ld==="kg" && e.step>0) ? (e.cap+"回×"+n+"セットが2回続いたら +"+(Math.round(e.step*100)/100)+"kg")
+           : (ld==="band") ? (e.cap+"回×"+n+"セットが2回続いたら1段強いバンドへ")
+           : (e.cap+"回×"+n+"セットに届いたら、下ろす速さをゆっくりにして負荷を上げる");
+  return `<div class="card" style="padding:9px 12px;margin:6px 0 8px">
+    <span class="sec" style="margin:0">🎯 この種目の目安</span>
+    <div style="font-size:17px;margin:3px 0 2px"><strong>${esc(load)} × ${e.reps}〜${e.cap}回 ・ ${n}セット</strong></div>
+    <p class="note" style="margin:0">きつさ：最後の1〜2回が「あと2回はできそう」くらい。フォームが崩れる手前で止めます。${esc(up)}。</p>
+  </div>`;
+}
 function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 
 /* 完了したセッションのみ（記録として確定したもの） */
@@ -636,6 +664,19 @@ function prevSetsTxt(e,l){
   if(sameW) return w0+" × "+reps+"回";
   return l.sets.map(function(x){ return fmtSet(e,x)+"×"+x.reps; }).join(" / ");
 }
+/* ===== v35（2026-11-27・提案_2026-11-27_gym ②）: ベンチを使う種目の「傾斜」 =====
+   ・ベンチを使う種目＝定義に bench:true、または名前に「ベンチ」を含むもの（取り込んだプログラムでも名前で効く）。
+   ・1セットの記録に inc（ベンチの目盛りの数字）を足すだけ。重さ・回数・env・ld の持ち方は変えていない。
+   ・記録ハブ（log.html）は inc を読まないので、日次ノート・実施ログへ書き出す形は1文字も変わらない。 */
+const BENCH_MIN=0, BENCH_MAX=20;
+function isBench(e){ return !!e && (e.bench===true || (e.bench!==false && /ベンチ/.test(String(e.name||"")))); }
+function lastInc(l){
+  if(!l || !l.sets) return null;
+  for(let i=l.sets.length-1;i>=0;i--){ if(typeof l.sets[i].inc==="number") return l.sets[i].inc; }
+  return null;
+}
+function bumpI(d){ tmpI=Math.min(BENCH_MAX,Math.max(BENCH_MIN,(tmpI||0)+d)); render(); }
+function incTag(s){ return (s && typeof s.inc==="number") ? " ・傾斜"+s.inc : ""; }
 
 /* --- ダブル・プログレッション（筋トレプログラム §2 変更①）---
    「決めた回数を3セットとも余裕をもってできた日が2回続いたら、次から1段上げる」
@@ -958,6 +999,21 @@ function startRest(){
     render();
   },1000);
   render();
+  restHandOff(restSec());   /* v35: 記録ボタン（＝指で押した操作）の中から呼ばれる */
+}
+/* v35: iPhone 標準のタイマーへ休憩の秒数を渡す。★必ず指で押した操作の中から呼ぶ（画面が1度ショートカットAppへ飛ぶ）。
+   アプリの中のカウントと終わりの合図はこれまでどおり（両方動く）。休憩中に±で長さを変えても、iPhone 側のタイマーは変わらない。 */
+function restHandOff(sec){
+  if(!DB.settings.restIph) return false;
+  const nm=String(DB.settings.restSc||"").trim(); if(!nm) return false;
+  try{ location.href="shortcuts://run-shortcut?name="+encodeURIComponent(nm)+"&input=text&text="+Math.max(1,Math.round(sec)); return true; }
+  catch(e){ return false; }
+}
+function restIphToggle(){ DB.settings.restIph=!DB.settings.restIph; save(); render(); }
+function restScRename(){
+  const v=prompt("iPhoneのタイマーを起動するショートカットの名前（routine と同じもの）", DB.settings.restSc||"ルーティンタイマー");
+  if(v===null) return; const t=String(v).trim(); if(!t) return;
+  DB.settings.restSc=t.slice(0,40); save(); render();
 }
 function stopRest(){ if(restTimer) clearInterval(restTimer); restTimer=null; restEnd=0; restDoneAt=0; render(); }
 function restLeft(){ return restEnd ? Math.max(0,Math.ceil((restEnd-Date.now())/1000)) : 0; }
@@ -1018,7 +1074,12 @@ function restStepper(){
     <button onclick="bumpRest(-1)">−</button>
     <div class="val">${restSec()}秒<small>ここで変えると次回からもこの長さです</small></div>
     <button onclick="bumpRest(1)">＋</button>
-  </div>`;
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap">
+    <button class="btn ${DB.settings.restIph?"":"ghost"}" style="margin-top:0;flex:1;min-width:180px;padding:8px" onclick="restIphToggle()">⏱ iPhoneのタイマーでも鳴らす：${DB.settings.restIph?"オン":"オフ"}</button>
+    <button class="btn link" style="margin-top:0;width:auto;padding:8px" onclick="restScRename()">名前</button>
+  </div>
+  <p class="note" style="margin-top:4px">${DB.settings.restIph?`セットを記録して休憩に入るたび、ショートカット「${esc(DB.settings.restSc)}」へ休憩の秒数を渡します（画面が1度ショートカットAppへ飛び、アプリを閉じていても鳴ります）。`:"オフのときは、これまでどおりアプリの中だけで数えます。"}</p>`;
 }
 
 /* ---------- v2: 休憩が短すぎたときの受け皿 ----------
@@ -1553,7 +1614,7 @@ function cUndoCard(){
   return `<div class="card" style="border-color:#3a5a7a">
     <button class="btn ${cUndoArmed?"":"ghost"}" style="margin-top:0" onclick="cUndoSave()">${cUndoArmed?"もう一度押すと、この記録を取り消して戻ります":"▶ 直前の回（"+hm+" 保存）に戻る"}</button>
     <p class="note" style="margin:6px 0 0">間違えて終えたときだけ使ってください。押した時点で止まった状態で走行画面に戻ります（保存から30分まで）。
-    ${sent?`<br>⚠️ <strong>この回はもうObsidianへ送ってあります。</strong>戻ってからもう一度保存すると、日次ノートに短い行と新しい行の2本が残ります。<strong>短いほうの「有酸素」の行（と区間の行）を日次ノートで消してください。</strong>`:""}</p>
+    ${sent?`<br>⚠️ <strong>この回はもうObsidianへ送ってあります。</strong>戻ってからもう一度保存すると、実施ログ（B.M.C/logs/実施ログ_年-月）に短い行と新しい行の2本が残ります。<strong>短いほうの「有酸素」の行（と区間の行）を実施ログで消してください。</strong>`:""}</p>
   </div>`;
 }
 function cStart(){
@@ -1569,7 +1630,8 @@ function cStart(){
            plan0 = 走り出したときの設定の控え。cRun.plan は変更のたびに上書き
            されるため、比較の相手がいなくなる（blocks は残るが、インターバルを
            展開した形ではないので区間どうしで並べられない）。 */
-        plan0:cClone(cPlan()), edits:[], segW:{"s0":0}, pAcc:0};
+        plan0:cClone(cPlan()), edits:[], segW:{"s0":0}, pAcc:0,
+        tgtSec:Math.round(cTotal(cPlan())*60)};   /* v35: 走り出したときの合計（そろえる相手） */
   cSaveRun();
   if(navigator.wakeLock&&navigator.wakeLock.request){
     navigator.wakeLock.request("screen").then(function(w){cWake=w}).catch(function(){});
@@ -1667,8 +1729,107 @@ function cSkip(){
   var q=cPos(); if(q.done) return;
   cLog({i:q.i, lb:(cRun.plan[q.i]||{}).lb||"", f:"skip", left:q.left});  /* v15 */
   cRun.lost -= q.left*1000;      /* 区間の終わりまで時計を進める */
+  cRun.skipSec = (+cRun.skipSec||0) + q.left;   /* v35: 飛ばした秒（見込みの合計から引く） */
   cRun.chimed["s"+(q.i+1)]=true; /* 手で進めたときは合図を鳴らさない */
+  cRun.balAsk=true; cBalLast=null;               /* v35: 合計のそろえ方を聞く */
   cSaveRun(); render();
+}
+/* ===== v35（2026-11-27・提案_2026-11-27_gym ③「セットを足したとき・飛ばしたときの全体の時間の調整」）=====
+   ご回答：「スキップした場合、当初の合計時間に足りない場合はそのあとのセットに足すなど調整できるようにしてほしい。
+   その場合もショートカットの案内の経過時間が変わるので、通知をやり直してほしい」。
+   ・合計の相手＝走り出したときの合計（cRun.tgtSec。古い走行中データは plan0 から出す）。
+   ・見込みの合計＝いまの plan の合計 − 飛ばした秒（cRun.skipSec）。差が30秒以上あれば、走行画面に1枚出して聞く。
+     「⚖️ そろえる」→ いまの区間とこのあとの区間の長さを30秒単位で配り直す（いまの区間は走った分＋1分より短くしない）。配る先は セット(work) → インターバル → それ以外 の順に、
+       同じ種類のものへ均等に。途中で足した区間（"追加"）には配らない。減らすときは1区間1分（インターバルは30秒）より短くしない。
+     「このままの長さで続ける」→ 長さは触らない。
+     どちらも、案内（ショートカット）を使っていて掛け直しに対応させてあれば、その場で残り時間から掛け直す（指で押した操作の中なので飛べる）。
+   ・変えたのは cRun.plan の min だけ（今日この回だけ。プログラムの既定は書き換えない）。edits に f:"bal" で残す。
+   ・区間の番号は動かさないので、合図の覚え（chimed）・区間の頭の控え（segW）はずれない。 */
+var cBalLast=null;
+function cTgtSec(){
+  if(!cRun) return 0;
+  if(typeof cRun.tgtSec==="number") return cRun.tgtSec;
+  return Math.round(cTotal(cRun.plan0||cRun.plan)*60);
+}
+function cSkipSec(){
+  if(!cRun) return 0;
+  if(typeof cRun.skipSec==="number") return cRun.skipSec;
+  return (cRun.edits||[]).reduce(function(a,o){ return a+((o&&o.f==="skip"&&!o.auto)?(+o.left||0):0); },0);
+}
+function cProjSec(){ return cRun ? Math.round(cTotal(cRun.plan)*60) - cSkipSec() : 0; }
+function cBalDiff(){ return cTgtSec() - cProjSec(); }   /* ＋＝足りない／−＝長すぎる */
+function cBalTargets(q){
+  var p=cRun.plan, grp=[[],[],[]];
+  for(var j=q.i;j<p.length;j++){   /* いま走っている区間も含める（飛ばした直後は、次のセットが「いま」になっているため） */
+    var s=p[j]; if(!s || s.lb==="追加") continue;
+    grp[s.bt==="work"?0:(s.bt==="interval"?1:2)].push(j);
+  }
+  for(var g=0;g<3;g++) if(grp[g].length) return grp[g];
+  return [];
+}
+function cBalPlan(){
+  /* 配り直しの中身だけ出す（書き換えない）。{items:[{j,from,to}], rest:配りきれなかった秒} */
+  var q=cPos(); if(q.done) return null;
+  var d=Math.round(cBalDiff()/30)*30; if(Math.abs(d)<30) return null;
+  var js=cBalTargets(q); if(!js.length) return null;
+  var p=cRun.plan, sec={}, unit=d>0?30:-30, left=Math.abs(d)/30, guard=0;
+  js.forEach(function(j){ sec[j]=Math.round((+p[j].min||0)*60); });
+  while(left>0 && guard<10000){
+    var moved=false;
+    for(var k=0;k<js.length && left>0;k++){
+      var j=js[k], floor=(p[j].bt==="interval")?30:60;
+      if(j===q.i) floor=Math.max(floor, Math.ceil((q.segSec-q.left)/30)*30+60);   /* いまの区間は、もう走った分＋1分より短くしない */
+      if(unit<0 && sec[j]+unit<floor) continue;
+      sec[j]+=unit; left--; moved=true;
+    }
+    if(!moved) break; guard++;
+  }
+  var items=[];
+  js.forEach(function(j){ var to=sec[j]/60, fr=+p[j].min||0; if(Math.abs(to-fr)>1e-9) items.push({j:j, from:fr, to:Math.round(to*100)/100}); });
+  return {items:items, rest:left*30*(unit>0?1:-1)};
+}
+function cBalance(mode){
+  if(!cRun) return;
+  var q=cPos(); if(q.done) return;
+  if(mode==="fit"){
+    var P=cBalPlan();
+    if(P && P.items.length){
+      P.items.forEach(function(it){ cRun.plan[it.j].min=it.to; });
+      cLog({i:q.i, lb:(cRun.plan[q.i]||{}).lb||"", f:"bal", tgt:cTgtSec(), items:P.items.map(function(it){return {j:it.j, from:it.from, to:it.to};}), rest:P.rest});
+      cBalLast={n:P.items.length, rest:P.rest, t:Date.now()};
+    }
+  }else{
+    cLog({i:q.i, lb:(cRun.plan[q.i]||{}).lb||"", f:"balkeep", diff:cBalDiff()});
+    cBalLast={keep:true, t:Date.now()};
+  }
+  cRun.balAsk=false;
+  cSaveRun(); render();
+  cGuideRearm();   /* 案内を使っていて掛け直しに対応させてあれば、残り時間から掛け直す（画面が1度ショートカットAppへ飛ぶ） */
+}
+function cBalCard(){
+  if(!cRun) return "";
+  var q=cPos(); if(q.done) return "";
+  var g=cSet().guide, gr=cSet().guideRe;
+  var gNote = !g ? "" : (gr ? "<br>押すと、iPhoneの案内も<strong>いまの残り時間から掛け直します</strong>（画面が1度ショートカットAppへ飛びます）。"
+                           : "<br>⚠️ iPhoneの案内は自動では掛け直せません（設定の「ショートカットを『掛け直し』に対応させた」がオフのため）。このあとの案内はずれます。");
+  if(!cRun.balAsk){
+    if(cBalLast && Date.now()-cBalLast.t<20000){
+      return `<div class="card" style="padding:9px 12px;border-color:#3a5a7a"><p class="note" style="margin:0">${cBalLast.keep?"長さはこのままにしました。":"いまとこのあとの "+cBalLast.n+" 区間の長さを直して、全体を "+mmss(cTgtSec())+" にそろえました。"}${(cBalLast.rest&&!cBalLast.keep)?"（"+Math.abs(Math.round(cBalLast.rest/60*10)/10)+"分ぶんは配りきれませんでした）":""}</p></div>`;
+    }
+    return "";
+  }
+  var d=cBalDiff(); if(Math.abs(d)<30){ return ""; }
+  var P=cBalPlan();
+  var how = P && P.items.length ? ("いまとこのあとの "+P.items.length+" 区間を "+(d>0?"少しずつ長く":"少しずつ短く")+"します")
+                                : "配り直せる区間がありません（このあとに区間が無いか、もう短くできません）";
+  return `<div class="card" style="padding:11px 13px;border-color:#7a6a3a">
+    <p class="note" style="margin:0">全体の見込みが <strong>${mmss(cProjSec())}</strong> になりました（走り出したときは ${mmss(cTgtSec())}・${d>0?"あと "+mmss(d)+" 足りません":mmss(-d)+" 長くなっています"}）。</p>
+    <div class="row" style="margin-top:7px">
+      <button class="btn" style="margin-top:0;padding:8px" onclick="cBalance('fit')" ${P&&P.items.length?"":"disabled"}>⚖️ ${mmss(cTgtSec())} にそろえる</button>
+      <button class="btn ghost" style="margin-top:0;padding:8px" onclick="cBalance('keep')">このままの長さで続ける</button>
+    </div>
+    <p class="note" style="margin:6px 0 0">${how}。今日この回だけで、プログラムの中身は変わりません。${gNote}</p>
+  </div>`;
 }
 /* v8→v9: 走行中に、いまの区間の速度・傾斜を変える。
    cRun.plan を直接書き換えるので、そのままこの回の記録に残る。
@@ -1825,6 +1986,7 @@ function cSegInsert(min, sp, inc){
     if(m && (+m[1])>q.i) delete ch[k];
   });
   cRun.chimed=ch;
+  cRun.balAsk=true; cBalLast=null;   /* v35: 足したぶん長くなったので、そろえ方を聞く */
   cSaveRun(); render();
   return true;
 }
@@ -1921,6 +2083,7 @@ function viewCRun(){
   </div>
   </div>
   ${q.done?"":cPropLine()}
+  ${q.done?"":cBalCard()}
   ${(!q.done && !cRun.paused && cSet().guide && cSet().guideRe)?`<button class="btn ghost" style="margin-top:0" onclick="cGuideRearm()">🔔 案内をいまから掛け直す</button>`:""}
   ${(cRun.resumed && cRun.paused)?`<div class="card" style="padding:9px 12px;border-color:#3a5a7a"><p class="note" style="margin:0"><strong>押した時点で止めて戻りました。</strong>「再開」を押すと続きから動き出します${(cSet().guide&&cSet().guideRe)?"（案内も残り時間から掛け直します）":""}。</p></div>`:""}
   ${dn.length?`<div class="card" style="padding:12px 14px;border-color:#3a4152">
@@ -1938,7 +2101,7 @@ function viewCRun(){
   </div>`:``}
   ${q.done?"":`<div class="card" style="padding:12px 14px">
     <button class="btn ghost" style="margin-top:0" onclick="cPadOpen('seg')">＋ この区間のあとに1つ足す</button>
-    <p class="note" style="margin:7px 0 0">今日この回だけです。<strong>プログラムの中身は変わりません。</strong>差し込んだぶん、全体の時間も伸びます。</p>
+    <p class="note" style="margin:7px 0 0">今日この回だけです。<strong>プログラムの中身は変わりません。</strong>差し込んだぶん全体の時間が伸びるので、足したあとに「⚖️ そろえる」（このあとの区間を短くして元の合計に戻す）か「このまま」を選べます。</p>
   </div>`}
   <div class="card">
     <p class="note" style="margin:0">${nx?`次は <strong>${segLine(nx)}</strong>`:`これが最後の区間です`}
@@ -2327,7 +2490,7 @@ function viewCPlan(){
     <p class="note"><strong>開始を押すと、1度だけショートカットAppへ画面が飛びます。</strong>そのあとは、アプリを離れていても区間の切り替わりごとに<strong>通知の音 →「傾斜◯ 速度◯」の読み上げ</strong>が来ます（Kindleを聞きながらでも届きます）。
     <br><strong>アプリ自身の音では、離席中は鳴らせません。</strong>iOSが裏に回った瞬間に再生を止めるためです（実機で確認済み）。
     <br>📌 <strong>通知の音は消音スイッチに従います。</strong>消音にして走る日は鳴りません（画面の読み上げは消音でも喋るので、読書が聞こえても合図が鳴るとは限りません）。
-    <br>⚠️ <strong>走行中に区間を足す・飛ばす・止めると、案内はずれます。</strong>走り出した案内はアプリ側から止められないため、掛け直すボタンは作っていません。</p>
+    <br>⚠️ <strong>走行中に区間を足す・飛ばす・止めると、案内はずれます。</strong>下の「掛け直し」に対応させてあれば、足す・飛ばすのあとに出る「⚖️ そろえる／このまま」を押したときに残り時間から掛け直します（v35）。</p>
     <label style="display:flex;align-items:center;gap:10px;font-size:14.5px;margin-top:10px">
       <input id="cp_gr" type="checkbox" style="width:22px;height:22px" ${cSet().guideRe?"checked":""}>
       ショートカットを「掛け直し」に対応させた（v33）
@@ -2756,7 +2919,7 @@ function viewCardio(){
 }
 
 /* ===================== 画面 ===================== */
-let view="home", curId=null, tmpW=null, tmpR=null, tmpB=null;
+let view="home", curId=null, tmpW=null, tmpR=null, tmpB=null, tmpI=null;   /* v35: tmpI＝ベンチの傾斜 */
 function go(v){ if(typeof cPadClose==="function") cPadClose(); view=v; render(); }
 /* v5: 文字を打ち込む画面では、1秒ごとの自動再描画を止める（打っている途中で消えないように）。
    経過時間そのものは Date.now() から計算しているので、戻れば正しい値に追いつく。 */
@@ -2765,7 +2928,7 @@ function isTyping(){ return !!cPad || view==="backup" || view==="edlist" || view
     /* v22（2026-10-08）: ★入力欄・貼り付け欄を置く画面を足したら、必ずこの一覧にも足すこと。
        routine.html では同じ踏み方を4回していて、貼った文字が250msの描き直しで消える。 */
     || view==="gimp" || view==="gimpc" || view==="gtext" || view==="gspec" || view==="impmenu"
-    || view==="uprog" || view==="wtext" || view==="wimp"; }   /* v32 */   /* v23: 名前の入力欄があるため */
+    || view==="uprog" || view==="wtext" || view==="wimp" || view==="simp" || view==="stext"; }   /* v34 */   /* v32 */   /* v23: 名前の入力欄があるため */
 
 /* ===== バックアップ（書き出し・読み込み）　2026-08-15追加 =====================
    記録はこの端末のブラウザの中だけにあります。ここのテキストを控えておけば、
@@ -3439,6 +3602,10 @@ function render(){
   if(view==="warm" && DB.wrun) return void(A.innerHTML=viewWarm());   /* v32 */
   if(view==="wprompt" && wPend!=null && !DB.active) return void(A.innerHTML=viewWPrompt());   /* v32 */
   if(view==="wset")   return void(A.innerHTML=viewWSet());     /* v32 */
+  if(view==="slist")  return void(A.innerHTML=viewSList());    /* v34 */
+  if(view==="simp")   return void(A.innerHTML=viewSImp());     /* v34 */
+  if(view==="stext")  return void(A.innerHTML=viewSText());    /* v34 */
+  if(view==="sdone" && sDone) return void(A.innerHTML=viewSDone());   /* v34 */
   if(view==="wtext")  return void(A.innerHTML=viewWText());    /* v32 */
   if(view==="wimp")   return void(A.innerHTML=viewWImp());     /* v32 */
   if(view==="impmenu") return void(A.innerHTML=viewImpMenu());   /* v22 */
@@ -3615,6 +3782,7 @@ function viewHome(){
   <button class="btn ghost" onclick="go('log')">これまでの記録（${d.length}回）</button>
   <a class="btn ghost" href="log.html" style="display:block;text-decoration:none">📤 記録を送る（記録ハブ）</a>
   <button class="btn ghost" onclick="autoSendGo()">運動が終わったら自動で送る：${DB.settings.autoSend!==false?"オン":"オフ"}（押すと切り替え）</button>
+  ${stHomeCard()}
   <button class="btn ghost" onclick="wsGo()">🔥 筋トレ前のほぐしの中身（見る・取り込む）</button>
   <button class="btn ghost" onclick="bkGo()">💾 バックアップ（書き出し・読み込み）</button>
   ${showProgress() ? "" : `<p class="note">重さを上げるルール（3セットとも上限回数を2回続けたら1段上げる）は、<strong>9/1から</strong>案内します。それまでは記録だけ残ります。</p>`}
@@ -3672,12 +3840,15 @@ function viewEx(){
   if(tmpW===null) tmpW = sameKind ? l.w : e.w;
   if(tmpR===null) tmpR = l ? l.reps : e.reps;
   if(tmpB===null) tmpB = (sameKind && l.bd) ? l.bd : (e.band || bands()[0] || "");
+  const bench=isBench(e);   /* v35 */
+  if(bench && tmpI===null){ const li=lastInc(l); tmpI = (li!==null) ? li : (typeof e.inc0==="number" ? e.inc0 : 0); }
 
   const pg=progressReady(curId,env);
   const left=restLeft();
 
   return `
   <h1>${esc(e.name)}</h1>
+  ${guideLine(e,l,curId)}
   <p class="sub">${envLabel(env)}
   ${l ? `<br>前回 <strong>${prevSetsTxt(e,l)}</strong>（${l.n}セット・${mdw(l.date)}）`
       : `<br>はじめての記録です（この環境では）。目安は ${fmtW(e,e.w)} × ${e.reps}回。`}
@@ -3719,7 +3890,7 @@ function viewEx(){
         const tgt=setsOf(curId), rows=Math.max(tgt,mine.length), out=[];
         for(let i=0;i<rows;i++){
           const d=mine[i];
-          out.push(`<div class="setb${d?" done":""}" style="min-width:88px">${i+1}セット目<b>${d?fmtSet(e,d)+" × "+d.reps:"—"}</b></div>`);
+          out.push(`<div class="setb${d?" done":""}" style="min-width:88px">${i+1}セット目<b>${d?fmtSet(e,d)+" × "+d.reps+incTag(d):"—"}</b></div>`);
         }
         return out.join("");
       })()}
@@ -3753,6 +3924,15 @@ function viewEx(){
     </div>
     <p class="note">その日に実際に使ったバンドを選んでください。<strong>選んだ言葉がそのまま記録に残ります。</strong></p>` : ""}
 
+    ${bench ? `
+    <label>ベンチの傾斜</label>
+    <div class="stepper">
+      <button onclick="bumpI(-1)">−</button>
+      <div class="val">${tmpI}<small>ベンチの目盛りの数字・${lastInc(l)!==null?"前回 "+lastInc(l):"前回の記録なし"}</small></div>
+      <button onclick="bumpI(1)">＋</button>
+    </div>
+    <p class="note">セットを記録すると、この数字も一緒に残ります（次回はこの数字から始まります）。</p>` : ""}
+
     <label>回数</label>
     <div class="stepper">
       <button onclick="bumpR(-1)">−</button>
@@ -3779,7 +3959,7 @@ function viewEx(){
   </div>` : ""}
 
   ${mine.length ? `<button class="btn link" onclick="undoSet()">最後の1セットを取り消す</button>` : ""}
-  <button class="btn ghost" onclick="tmpW=null;tmpR=null;tmpB=null;go('work')">種目一覧へ戻る</button>`;
+  <button class="btn ghost" onclick="tmpW=null;tmpR=null;tmpB=null;tmpI=null;go('work')">種目一覧へ戻る</button>`;
 }
 
 /* --- 記録一覧 --- */
@@ -3921,6 +4101,7 @@ function startSession(r){
 function warmSkip(){ var r=wPend; wPend=null; startSessionNow(r,{k:warmKey(r),skip:true}); }
 function warmBegin(){
   unlockAudio();
+  if(DB.wrun && DB.wrun.mode==="stretch" && !confirm("途中のストレッチ（"+DB.wrun.sname+"）は記録せずに閉じて、ほぐしを始めますか？")) return;
   var r=wPend; wPend=null;
   var L=warmList(r), now=Date.now();
   DB.wrun={r:r,k:warmKey(r),list:L,i:0,paused:false,endAt:now+L[0].s*1000,left:0,acc:0,seg:now,start:now};
@@ -3954,13 +4135,22 @@ function warmPause(){
 function warmFinish(complete){
   var w=DB.wrun; if(!w) return;
   var sec=Math.round(wRunMs()/1000);
-  var rec={k:w.k,sec:sec,done:(complete?w.list.length:w.i),total:w.list.length};
+  var done=(complete?w.list.length:w.i);
+  if(w.mode==="stretch"){   /* v34: ストレッチは記録を残して完了画面へ（筋トレは始めない） */
+    var rec={date:Date.now(), id:w.sid, name:w.sname, sec:sec, done:done, total:w.list.length};
+    stDB().log.push(rec); if(stDB().log.length>400) stDB().log.shift();
+    DB.wrun=null; if(wTimer) clearInterval(wTimer); wTimer=null;
+    if(complete) chimeDone();
+    sDone=rec; save(); go("sdone"); return;
+  }
+  var rec2={k:w.k,sec:sec,done:done,total:w.list.length};
   var r=w.r;
   DB.wrun=null; if(wTimer) clearInterval(wTimer); wTimer=null;
-  startSessionNow(r,rec);
+  startSessionNow(r,rec2);
 }
 function warmQuitHome(){
-  if(!confirm("ほぐしも筋トレもやめて、ホームへ戻りますか？（記録は残りません）")) return;
+  var isSt=DB.wrun&&DB.wrun.mode==="stretch";
+  if(!confirm(isSt?"記録せずにやめて、ホームへ戻りますか？":"ほぐしも筋トレもやめて、ホームへ戻りますか？（記録は残りません）")) return;
   DB.wrun=null; if(wTimer) clearInterval(wTimer); wTimer=null; save(); go("home");
 }
 
@@ -3987,8 +4177,9 @@ function viewWarm(){
   var w=DB.wrun, L=w.list, x=L[w.i], nx=L[w.i+1], left=wLeft();
   var pct=Math.round(100*(1-left/Math.max(1,x.s)));
   return `
-  <h1>🔥 ほぐし ${w.i+1}/${L.length}</h1>
-  <p class="sub">${esc(x.ph)}${x.ph==="前半"?"（ローラー・ボール）":"（動的ストレッチ）"} ／ ${esc(routineLabel(w.r))} の前 ／ 経過 ${mmss(Math.round(wRunMs()/1000))}</p>
+  ${w.mode==="stretch"?`<h1>🧘 ${esc(w.sname)} ${w.i+1}/${L.length}</h1>
+  <p class="sub">経過 ${mmss(Math.round(wRunMs()/1000))} ／ 呼ばれたら ⏸。その日のうちなら、閉じても止めた種目から戻れます</p>`:`<h1>🔥 ほぐし ${w.i+1}/${L.length}</h1>
+  <p class="sub">${esc(x.ph)}${x.ph==="前半"?"（ローラー・ボール）":"（動的ストレッチ）"} ／ ${esc(routineLabel(w.r))} の前 ／ 経過 ${mmss(Math.round(wRunMs()/1000))}</p>`}
   <div class="card">
     <h2 style="margin:0 0 4px">${esc(x.n)}</h2>
     ${x.side?`<div class="pill" style="display:inline-block;margin-bottom:6px">${esc(x.side)}</div>`:""}
@@ -4003,10 +4194,15 @@ function viewWarm(){
       <button class="btn ghost" style="margin-top:6px" onclick="warmGoto(${w.i+1})">次へ ▶</button>
     </div>
   </div>
-  ${nx?`<p class="note">次：${esc(nx.n)}${nx.side?"（"+esc(nx.side)+"）":""} ${nx.s}秒</p>`:`<p class="note">これが最後です。終わると筋トレの画面へ移ります。</p>`}
-  <p class="note">${esc(WARM_NOTE)}</p>
+  ${nx?`<p class="note">次：${esc(nx.n)}${nx.side?"（"+esc(nx.side)+"）":""} ${nx.s}秒</p>`:`<p class="note">これが最後です。${w.mode==="stretch"?"終わると記録が残ります。":"終わると筋トレの画面へ移ります。"}</p>`}
+  ${w.mode==="stretch"
+    ? `${w.warn?`<p class="note">⚠️ ${esc(typeof w.warn==="string"?w.warn:"高温の場所では下段で、入って前半に。5分を超えて続けない。めまいがしたらすぐ出る。")}</p>`:""}
+  <button class="btn ghost" onclick="go('home')">いったんホームへ（続きはホームから）</button>
+  <button class="btn ghost" onclick="warmFinish(false)">ここで終える（${w.i}/${L.length} で記録）</button>
+  <button class="btn ghost" style="opacity:.7" onclick="warmQuitHome()">記録せずにやめる</button>`
+    : `<p class="note">${esc(WARM_NOTE)}</p>
   <button class="btn ghost" onclick="warmFinish(false)">ここでやめて筋トレへ（${w.i}/${L.length} で記録）</button>
-  <button class="btn ghost" style="opacity:.7" onclick="warmQuitHome()">ほぐしも筋トレもやめる</button>`;
+  <button class="btn ghost" style="opacity:.7" onclick="warmQuitHome()">ほぐしも筋トレもやめる</button>`}`;
 }
 
 /* --- 中身の差し替え（stretch の取り込みフォーマット v1 の行） --- */
@@ -4094,13 +4290,296 @@ function viewWImp(){
   <button class="btn ghost" onclick="go('wset')">戻る</button>`;
 }
 
+
+/* ===== v34（2026-11-14・チャット「家で手持ち無沙汰のときに子供達がいてもできるストレッチ。ジムアプリにストレッチ機能を統合」）=====
+   仕様書: claude_personal/specialists/B.M.C/仕様書_2026-11-14_3_gymにストレッチを統合.md
+   ・stretch.html v8 のプログラム（A〜D）・取り込みフォーマット v1（#BMC-STRETCH v1）・テキスト書き出しを移植（下の ST_P / stParseImport / stProgToText は stretch.html からの写し）。
+   ・新プログラム「H 家で5分」（子供がいても・道具なし・静的・悩み3つ）。
+   ・実行は 🔥 ほぐしの runner（DB.wrun）を mode:"stretch" で使う。翌朝4時まで続きから（閉じたら止まった扱い）。
+   ・記録は DB.stretch.log。★記録ハブへ送る行はまだ無い（claude.md §1-1：Obsidian運用管理と形を合わせてから）。
+   ・写真の記録・セルフチェックは移していない（ご判断）。stretch.html は消していない。 */
+const ST_P = {
+A:{name:"朝の始動",time:"5分",tag:"ジム運動前",cls:"",
+   desc:"動的ストレッチ。ここで柔軟性を伸ばそうとせず、関節を温めて怪我を防ぐのが目的。",
+   steps:[
+ {n:"足首まわし＋その場カーフ",f:"calf",s:15,side:"右",how:"片脚ずつつま先立ちになり、足首を大きく10回まわす。",ease:"壁に手をついて支える。"},
+ {n:"足首まわし＋その場カーフ",f:"calf",s:15,side:"左",how:"反対側も同じ。",ease:"壁に手をついて支える。"},
+ {n:"90/90 ヒップスイッチ",f:"hip9090",s:60,side:null,how:"床に座り両膝を90度に開いて片側に倒す→反対側へ。ゆっくり10往復。股関節の内旋と外旋を両方使う。",ease:"手を後ろについて上体を支える。可動範囲を半分にしてよい。"},
+ {n:"レッグスイング（前後）",f:"swingFB",s:20,side:"右",how:"壁に手をつき、脚を前後に振る。最後に力を入れず、振り子のように。",ease:"振り幅を膝の高さまでに抑える。"},
+ {n:"レッグスイング（前後）",f:"swingFB",s:20,side:"左",how:"反対側も同じ。",ease:"振り幅を小さく。"},
+ {n:"レッグスイング（左右）",f:"swingLR",s:20,side:"右",how:"同じ姿勢で脚を体の前で左右に振る。内ももの動的な準備。",ease:"振り幅を小さく。"},
+ {n:"レッグスイング（左右）",f:"swingLR",s:20,side:"左",how:"反対側も同じ。",ease:"振り幅を小さく。"},
+ {n:"ワールドグレイテストストレッチ",f:"wgs",s:30,side:"右",how:"大きく前に踏み込み、前脚の内側に両手をつく。前脚側の手を天井へ開いて胸を回旋。3回。",ease:"後ろ膝を床につける。回旋は肘を天井に向ける程度でよい。"},
+ {n:"ワールドグレイテストストレッチ",f:"wgs",s:30,side:"左",how:"反対側も同じ。",ease:"後ろ膝を床につける。"},
+ {n:"立位ヒップサークル",f:"hipcircle",s:15,side:"右",how:"膝を腰の高さに上げ、外→後ろへ大きくまわす。8回。",ease:"壁に手をつく。円を小さく。"},
+ {n:"立位ヒップサークル",f:"hipcircle",s:15,side:"左",how:"反対側も同じ。",ease:"壁に手をつく。"},
+ {n:"アームサークル",f:"armcircle",s:20,side:null,how:"腕を大きく前まわし10回、後ろまわし10回。",ease:"小さくてよい。"},
+ {n:"壁スライド",f:"wallslide",s:20,side:null,how:"壁に背中と腕をつけ、腕を上下にスライド10回。肩の可動域の準備。",ease:"壁につかず、その場で万歳の上げ下げ。"}
+]},
+B:{name:"サウナ座位",time:"5分",tag:"サウナ室内",cls:"hot",
+   desc:"座ったまま完結する軽めの静的ストレッチ。肩の左右差の是正と合蹠の準備が目的。",
+   warn:true,
+   steps:[
+ {n:"首の側屈",f:"neckside",s:20,side:"右へ倒す",how:"座って片手で反対側の頭を軽く倒す。引っ張らず、頭の重みだけ。",ease:"手は添えず、頭の重みだけで倒す。"},
+ {n:"首の側屈",f:"neckside",s:20,side:"左へ倒す",how:"反対側も同じ。",ease:"手を添えない。"},
+ {n:"首の回旋",f:"neckrot",s:20,side:"右",how:"顎を軽く引き、ゆっくり右を向いて止まる。",ease:"可動域の半分で止める。"},
+ {n:"首の回旋",f:"neckrot",s:20,side:"左",how:"反対側も同じ。",ease:"可動域の半分で止める。"},
+ {n:"牛の顔・腕 ★苦手な側",f:"gomuarm",s:30,side:"左手が上・右手が下",how:"背中で上下から手を近づける。届かなくてよい。これが今いちばん硬い組み合わせ。",ease:"タオルを縦に垂らして両手で持つ。指が届かなくても効果は同じ。"},
+ {n:"牛の顔・腕",f:"gomuarm",s:30,side:"右手が上・左手が下",how:"できる側。左右のバランスを取るため両方やる。",ease:"タオルを使う。"},
+ {n:"座位ツイスト",f:"sittwist",s:20,side:"右",how:"骨盤は正面のまま、上体だけ回して止まる。",ease:"手を膝に置いて軽く支える。"},
+ {n:"座位ツイスト",f:"sittwist",s:20,side:"左",how:"反対側も同じ。",ease:"手を膝に置く。"},
+ {n:"合蹠（座位）",f:"baddhaSit",s:40,side:null,how:"足裏どうしを合わせ、かかとを体から少し離した位置に。背すじを伸ばし、膝は自然に落とす。",ease:"膝を手で押さないこと。かかとをさらに前に置くと楽になる。"},
+ {n:"座位フィギュア4",f:"fig4sit",s:30,side:"右足首を左膝へ",how:"足首を反対の膝の上に乗せ、背すじを伸ばしたまま軽く前傾。お尻の外側＝牛の顔の脚の準備。",ease:"前傾せず、乗せるだけでもよい。"},
+ {n:"座位フィギュア4",f:"fig4sit",s:30,side:"左足首を右膝へ",how:"反対側も同じ。",ease:"乗せるだけでよい。"}
+]},
+C:{name:"夜の基本",time:"5分",tag:"就寝前・毎日",cls:"core",
+   desc:"柔軟性向上の主役。ストレッチポールを使用。これを毎日の基準にする。",
+   steps:[
+ {n:"ポール：内ももローリング",f:"poleInner",s:30,side:"右",how:"うつ伏せで片脚を横に開き、内ももをポールに乗せる。膝上〜股関節の間を体重をかけてゆっくり往復。",ease:"体重を抜いて軽く当てるだけ。痛い一点で止めて呼吸する方法でもよい。"},
+ {n:"ポール：内ももローリング",f:"poleInner",s:30,side:"左",how:"反対側も同じ。",ease:"体重を抜く。"},
+ {n:"カエルストレッチ ★開脚の主役",f:"frog",s:60,side:null,how:"四つ這いから両膝を左右に開き、すねを床につけ、つま先は外向き。お尻を後ろに引いて止まる。呼吸を止めない。",ease:"膝が痛ければ膝の下にタオル。幅を狭くする。お尻を引く量を減らす。"},
+ {n:"合蹠前屈（バッダコナーサナ）",f:"baddhaFwd",s:60,side:null,how:"足裏を合わせて座り、背すじを伸ばしたまま股関節から前に倒す。背中を丸めない。",ease:"お尻の下に折りたたんだタオルを敷くと骨盤が立って一気に楽になる。膝の下にクッション。前傾せず座るだけでも可。"},
+ {n:"仰向けフィギュア4",f:"fig4sup",s:30,side:"右足首を左膝へ",how:"仰向けで片足首を反対の膝に乗せ、下の太ももを両手で胸に引き寄せる。お尻の外側＝牛の顔の脚。",ease:"頭は床につけたまま。タオルを太ももに回して引く。"},
+ {n:"仰向けフィギュア4",f:"fig4sup",s:30,side:"左足首を右膝へ",how:"反対側も同じ。",ease:"タオルで引く。"},
+ {n:"開脚前屈",f:"straddle",s:60,side:null,how:"開ける角度で開脚し、背すじを伸ばしたまま股関節から前傾。つま先は天井向き、膝は伸ばしすぎない。",ease:"お尻の下にタオル。壁にお尻と背中をつけて座り、前傾なしで開くだけでもよい。"}
+]},
+D:{name:"夜のフル",time:"15分",tag:"就寝前・余裕のある日",cls:"",
+   desc:"ほぐし＋伸ばし＋入眠のためのリラックス。終わったらそのまま音声に切り替えて布団へ。",
+   steps:[
+ {n:"ポール：基本ポジション",f:"poleBasic",s:60,side:null,how:"ポールを背骨に沿わせて仰向けに乗り、腕を横に広げて脱力。胸が開く。",ease:"頭が乗らなければ枕を足す。膝を立てる。"},
+ {n:"ポール：内ももローリング",f:"poleInner",s:30,side:"右",how:"うつ伏せで片脚を横に開き、内ももを往復。",ease:"体重を抜く。"},
+ {n:"ポール：内ももローリング",f:"poleInner",s:30,side:"左",how:"反対側も同じ。",ease:"体重を抜く。"},
+ {n:"ポール：お尻・外もも",f:"poleGlute",s:30,side:"右",how:"横向きで骨盤の少し下〜太もも外側をポールに乗せて往復。牛の顔の脚の準備。",ease:"反対の脚を前について体重を分散。"},
+ {n:"ポール：お尻・外もも",f:"poleGlute",s:30,side:"左",how:"反対側も同じ。",ease:"体重を分散。"},
+ {n:"ポール：脇の下・広背筋",f:"poleLat",s:30,side:"右",how:"横向きで脇の下をポールに乗せ、小さく往復。牛の顔の腕（上側）の準備。",ease:"体重を軽く。"},
+ {n:"ポール：脇の下・広背筋",f:"poleLat",s:30,side:"左",how:"反対側も同じ。",ease:"体重を軽く。"},
+ {n:"カエルストレッチ ★開脚の主役",f:"frog",s:90,side:null,how:"四つ這いから両膝を左右に開き、すねを床に、つま先は外向き。お尻を後ろに引いて止まる。",ease:"膝下にタオル。幅を狭く。引く量を減らす。"},
+ {n:"合蹠前屈（バッダコナーサナ）",f:"baddhaFwd",s:60,side:null,how:"足裏を合わせ、背すじを伸ばしたまま股関節から前傾。",ease:"お尻の下にタオル。膝の下にクッション。"},
+ {n:"開脚前屈",f:"straddle",s:90,side:null,how:"開ける角度で開脚し、背すじを伸ばしたまま前傾。膝は伸ばしすぎない。",ease:"お尻の下にタオル。壁に背をつけて座るだけでもよい。"},
+ {n:"仰向けフィギュア4",f:"fig4sup",s:30,side:"右足首を左膝へ",how:"下の太ももを両手で胸へ引き寄せる。",ease:"タオルで引く。"},
+ {n:"仰向けフィギュア4",f:"fig4sup",s:30,side:"左足首を右膝へ",how:"反対側も同じ。",ease:"タオルで引く。"},
+ {n:"牛の顔・脚",f:"gomuleg",s:30,side:"右膝が上",how:"座って膝を上下に重ね、足は左右のお尻の外側へ。",ease:"重ならなくてよい。上の膝をできるだけ中央へ寄せて座るだけでOK。お尻が浮くならお尻の下にタオルを敷いて水平を作る。"},
+ {n:"牛の顔・脚",f:"gomuleg",s:30,side:"左膝が上",how:"反対側も同じ。",ease:"お尻の下にタオル。"},
+ {n:"牛の顔・腕 ★苦手な側",f:"gomuarm",s:30,side:"左手が上・右手が下",how:"背中で上下から手を近づける。",ease:"タオルを縦に垂らして両手で持つ。"},
+ {n:"牛の顔・腕",f:"gomuarm",s:30,side:"右手が上・左手が下",how:"できる側。",ease:"タオルを使う。"},
+ {n:"仰向けねじり",f:"suptwist",s:45,side:"右へ倒す",how:"仰向けで両膝を揃えて片側に倒し、顔は反対へ。力を抜いて呼吸。",ease:"膝の下にクッション。"},
+ {n:"仰向けねじり",f:"suptwist",s:45,side:"左へ倒す",how:"反対側も同じ。",ease:"膝の下にクッション。"},
+ {n:"壁に脚を上げる",f:"legswall",s:60,side:null,how:"壁にお尻を近づけて仰向けになり、脚を壁に立てかけて脱力。",ease:"お尻を壁から離す。脚を軽く曲げる。"},
+ {n:"長い呼気の呼吸",f:"breath",s:90,side:null,how:"仰向けのまま、4秒吸って8秒吐くを7〜8回。吐く時間を長くするのが副交感神経を優位にするポイント。",ease:"4秒吸って6秒吐くに短縮してよい。"}
+]}};
+function stParseSec(t){
+  t=String(t==null?"":t).trim().replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);});
+  if(!t) return null;
+  var m=t.match(/^(?:(\d+)\s*(?:分|min|m))?\s*(?:(\d+)\s*(?:秒|sec|s))?$/i);
+  if(m&&(m[1]||m[2])) return (+(m[1]||0))*60+(+(m[2]||0));
+  m=t.match(/^(\d+(?:\.\d+)?)$/);
+  if(m) return Math.round(+m[1]);
+  return null;
+}
+
+const ST_FKEY={"プログラム名":"name","名前":"name","プログラム":"name","タイトル":"name","program":"name",
+  "タグ":"tag","場面":"tag","いつ":"tag",
+  "説明":"desc","概要":"desc","ねらい":"desc","目的":"desc",
+  "注意":"warn","警告":"warn",
+  "時間":"_","所要時間":"_","合計":"_","合計時間":"_","目安":"_"};
+
+function stParseImport(text){
+  const progs=[],errs=[],skips=[];
+  const lines=String(text||"").replace(/\r/g,"").split("\n");
+  let p=null;
+  lines.forEach(function(raw,i){
+    const ln=i+1;
+    let s=raw.replace(/　/g," ").trim();
+    if(!s) return;
+    if(s.slice(0,3)==="```") return;
+    if(/^[-=—ー─＝]{3,}$/.test(s)) return;
+    if(s.charAt(0)==="#") return;
+    s=s.replace(/^[・･]\s*/,"").replace(/^[-*]\s+/,"").replace(/^\d+[.)]\s+/,"");
+    const t=s.replace(/｜/g,"|");
+    const k=s.match(/^([^:：|｜]{1,8})\s*[:：]\s*(.*)$/);
+    if(k && ST_FKEY[k[1].trim()]!==undefined && t.indexOf("|")<0){
+      const f=ST_FKEY[k[1].trim()], v=k[2].trim();
+      if(f==="_") return;
+      if(f==="name"){
+        if(!v){ errs.push(ln+"行目：プログラム名が空です"); return; }
+        p={name:v,tag:"",desc:"",warn:"",steps:[],line:ln}; progs.push(p); return;
+      }
+      if(!p){ errs.push(ln+"行目：「プログラム名:」より前に「"+k[1]+"」があります"); return; }
+      p[f]=v; return;
+    }
+    if(t.indexOf("|")>=0){
+      const c=t.split("|").map(function(x){return x.trim();});
+      if(/^(種目名?|名前|ポーズ名?)$/.test(c[0])&&/^(秒数?|時間)$/.test(c[1]||"")) return;
+      if(/^[-–—:：\s]*$/.test(c.join(""))) return;
+      if(!p){ errs.push(ln+"行目：「プログラム名:」がまだ書かれていません"); return; }
+      if(!c[0]){ errs.push(ln+"行目：種目名が空です"); return; }
+      const sec=stParseSec(c[1]||"");
+      if(sec===null||sec<=0){ errs.push(ln+"行目：秒数が読み取れません（"+(c[1]?c[1]:"空欄")+"）"); return; }
+      if(sec>1800){ errs.push(ln+"行目：秒数が長すぎます（"+sec+"秒）"); return; }
+      let side=(c[2]||"").trim();
+      if(/^([-–—ー]|なし|無し|none)$/i.test(side)) side="";
+      p.steps.push({n:c[0],s:sec,side:side||null,how:(c[3]||"").trim(),ease:(c[4]||"").trim()});
+      return;
+    }
+    skips.push(ln+"行目：" + (s.length>26?s.slice(0,26)+"…":s));
+  });
+  progs.forEach(function(q){
+    if(!q.steps.length) errs.push(q.line+"行目：「"+q.name+"」に種目が1つもありません");
+  });
+  if(!progs.length) errs.push("プログラムが見つかりません。「プログラム名: 〜」の行が必要です。");
+  return {progs:progs,errs:errs,skips:skips};
+}
+
+function stProgToText(p){
+  const L=["#BMC-STRETCH v1","プログラム名: "+p.name];
+  if(p.tag) L.push("タグ: "+p.tag);
+  if(p.desc) L.push("説明: "+p.desc);
+  if(typeof p.warn==="string"&&p.warn) L.push("注意: "+p.warn);
+  L.push("---","種目名 | 秒数 | 左右 | やり方 | できないときは");
+  p.steps.forEach(function(s){
+    L.push([s.n,s.s+"秒",s.side||"",s.how||"",s.ease||""].join(" | "));
+  });
+  return L.join("\n");
+}
+
+ST_P.H={name:"家で5分",time:"5分",tag:"家・子供がいても・道具なし",cls:"core",
+  desc:"お尻の外側・肩の左右差・合蹠に効かせる静的ストレッチ。床かソファで。呼ばれたら ⏸ で止めて、あとで続きから。",
+  steps:[
+ {n:"仰向けフィギュア4",s:45,side:"右足首を左膝へ",how:"仰向けで片足首を反対の膝に乗せ、下の太ももを両手で胸へ引き寄せて止める。お尻の外側が伸びる。",ease:"引き寄せずに乗せるだけ。タオルを太ももにかけて引く。"},
+ {n:"仰向けフィギュア4",s:45,side:"左足首を右膝へ",how:"反対側も同じ。",ease:"乗せるだけでよい。"},
+ {n:"合蹠",s:60,side:null,how:"座って足裏を合わせ、背すじを伸ばす。膝は手で押さず、自然に落とす。",ease:"かかとを体から遠くに置く。お尻の下にクッション。"},
+ {n:"カエル",s:45,side:null,how:"四つ這いから膝を左右に開き、床に肘をつく。膝・足首・股関節を同じ線に。お尻をゆっくり後ろへ引いて止める。浅めでよい。",ease:"膝の幅を狭める。膝の下にクッションやタオル。"},
+ {n:"牛の顔・腕 ★苦手な側",s:45,side:"左手が上・右手が下",how:"背中で上下から手を近づけて止める。届かなくてよい。",ease:"タオルを縦に垂らして両手で持つ。"},
+ {n:"牛の顔・腕",s:30,side:"右手が上・左手が下",how:"できる側。左右のバランスのために短く。",ease:"タオルを使う。"},
+ {n:"横向きで肩の内まわし",s:30,side:"右肩が下",how:"右を下に横向きに寝て、右腕を肩の高さで前に出し肘を90度に。左手で右の手首をそっと床の方へ倒して止める。右手が下のときに届かない側。",ease:"倒す幅を小さく。肩の前が痛ければやめる。"}
+]};
+const ST_ORDER=["H","A","B","C","D"];
+function stDB(){
+  if(!DB.stretch) DB.stretch={progs:[],arch:[],log:[]};
+  ["progs","arch","log"].forEach(function(k){ if(!Array.isArray(DB.stretch[k])) DB.stretch[k]=[]; });
+  return DB.stretch;
+}
+function stGet(id){ if(ST_P[id]) return ST_P[id]; return stDB().progs.filter(function(p){return p.id===id;})[0]||null; }
+function stSum(p){ return (p.steps||[]).reduce(function(a,x){return a+(+x.s||0);},0); }
+function stCutoff(t){ var d=new Date(t||Date.now()); var c=new Date(d); c.setHours(4,0,0,0); if(d>=c) c.setDate(c.getDate()+1); return c.getTime(); }
+var sDone=null, sMsg="", sBuf="", sArmed=null, sShowArch=false;
+function stStart(id){
+  unlockAudio();
+  var p=stGet(id); if(!p || !p.steps || !p.steps.length) return;
+  if(DB.active){ alert("筋トレの途中です。終えてから始めてください。"); return; }
+  if(DB.wrun && !(DB.wrun.mode==="stretch" && DB.wrun.sid===id)){
+    if(!confirm("途中のもの（"+(DB.wrun.sname||"ほぐし")+"）は記録せずに閉じて、始めますか？")) return;
+  }
+  var L=p.steps.map(function(x){ return {ph:"",n:x.n,s:+x.s||30,side:x.side||null,how:x.how||"",ease:x.ease||""}; });
+  var now=Date.now();
+  DB.wrun={mode:"stretch",sid:id,sname:p.name,warn:p.warn||false,r:null,k:null,list:L,i:0,paused:false,endAt:now+L[0].s*1000,left:0,acc:0,seg:now,start:now};
+  save(); warmLoop(); go("warm");
+}
+function stResume(){ if(DB.wrun && DB.wrun.mode==="stretch"){ unlockAudio(); go("warm"); } }
+function stHomeCard(){
+  var w=DB.wrun, cont=(w && w.mode==="stretch");
+  var last=stDB().log[stDB().log.length-1];
+  return `<div class="card">
+    <div class="sec" style="margin:0 0 6px">🧘 ストレッチ</div>
+    ${cont?`<button class="btn" style="margin-top:0" onclick="stResume()">▶ 続きから：${esc(w.sname)}（${w.i+1}/${w.list.length}）</button>`:""}
+    <button class="btn ${cont?"ghost":""}" ${cont?"":'style="margin-top:0"'} onclick="stStart('H')">家で5分（子供がいても・道具なし）</button>
+    <button class="btn ghost" onclick="sMsg='';go('slist')">ほかのプログラム・取り込み・記録</button>
+    <p class="note" style="margin:6px 0 0">${last?"前回："+mdw(last.date)+" "+esc(last.name)+"（"+last.done+"/"+last.total+"）":"まだ記録はありません。"}</p>
+  </div>`;
+}
+function stPCard(id,p,own){
+  var arch=stDB().arch.indexOf(id)>=0;
+  return `<div class="card">
+    <div class="t"><h2>${esc(p.name)}</h2><span class="pill">${mmss(stSum(p))}</span></div>
+    ${p.tag?`<div class="bigsub">${esc(p.tag)}</div>`:""}
+    ${p.desc?`<p class="note" style="margin:4px 0 0">${esc(p.desc)}</p>`:""}
+    <button class="btn" onclick="stStart('${id}')">始める</button>
+    <div class="row">
+      <button class="btn ghost" style="margin-top:4px" onclick="stText('${id}')">テキストを見る</button>
+      <button class="btn ghost" style="margin-top:4px" onclick="stArch('${id}')">${arch?"戻す":"しまう"}</button>
+      ${own?`<button class="btn ghost" style="margin-top:4px" onclick="stDel('${id}')">${sArmed===id?"もう一度で削除":"削除"}</button>`:""}
+    </div>
+  </div>`;
+}
+function viewSList(){
+  var D=stDB(), A=D.arch;
+  var all=ST_ORDER.map(function(k){return {id:k,p:ST_P[k],own:false};}).concat(D.progs.map(function(p){return {id:p.id,p:p,own:true};}));
+  var shown=all.filter(function(x){return A.indexOf(x.id)<0;}), hid=all.filter(function(x){return A.indexOf(x.id)>=0;});
+  var log=D.log.slice(-30).reverse();
+  return `
+  <h1>🧘 ストレッチ</h1>
+  <p class="sub">呼ばれたら ⏸ で止めて大丈夫です。その日のうち（翌朝4時まで）なら、閉じてもホームの「続きから」で戻れます。</p>
+  ${sMsg?`<div class="card"><p class="note" style="margin:0">${esc(sMsg)}</p></div>`:""}
+  ${shown.map(function(x){return stPCard(x.id,x.p,x.own);}).join("")}
+  ${hid.length?`<button class="btn ghost" onclick="sShowArch=!sShowArch;render()">しまったもの（${hid.length}）${sShowArch?"を閉じる":"を見る"}</button>${sShowArch?hid.map(function(x){return stPCard(x.id,x.p,x.own);}).join(""):""}`:""}
+  <button class="btn ghost" onclick="sBuf='';sMsg='';go('simp')">📥 テキストから取り込む（stretch.html と同じ書式）</button>
+  <div class="sec">記録（新しい順）</div>
+  <div class="card">${log.length?log.map(function(r){return `<div class="prev">${mdw(r.date)} ${esc(r.name)} ／ ${mmss(r.sec||0)}（${r.done}/${r.total}）</div>`;}).join(""):'<p class="note" style="margin:0">まだ記録はありません。</p>'}</div>
+  <p class="note">stretch.html に自分で取り込んだプログラムは、stretch.html の「テキストを見る」でコピーして、上の「取り込む」に貼れば入ります。stretch.html の過去の記録はあちらに残ります。</p>
+  <button class="btn ghost" onclick="go('home')">戻る</button>`;
+}
+function stText(id){ var p=stGet(id); if(!p) return; sBuf=stProgToText(p); go("stext"); }
+function stArch(id){ var A=stDB().arch, i=A.indexOf(id); if(i>=0) A.splice(i,1); else A.push(id); save(); render(); }
+function stDel(id){
+  if(sArmed!==id){ sArmed=id; render(); return; }
+  sArmed=null; var D=stDB();
+  D.progs=D.progs.filter(function(p){return p.id!==id;}); D.arch=D.arch.filter(function(x){return x!==id;});
+  save(); sMsg="削除しました（過去の記録は残っています）。"; render();
+}
+function stDoImp(){
+  var t=(document.getElementById("s_in")||{}).value||"";
+  var r=stParseImport(t);
+  if(!r.progs.length || r.errs.length && !r.progs.some(function(q){return q.steps.length;})){
+    sMsg="取り込めませんでした："+r.errs.slice(0,3).join("／"); render(); return;
+  }
+  var D=stDB(), n=0, up=0;
+  r.progs.forEach(function(q){
+    if(!q.steps.length) return;
+    var o={id:null,name:q.name,tag:q.tag||"",desc:q.desc||"",warn:q.warn||"",steps:q.steps};
+    var ex=D.progs.filter(function(p){return p.name===q.name;})[0];
+    if(ex){ o.id=ex.id; D.progs[D.progs.indexOf(ex)]=o; up++; }
+    else { o.id="u"+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36); D.progs.push(o); n++; }
+  });
+  save();
+  sMsg="取り込みました：追加 "+n+"・上書き "+up+(r.errs.length?"（読めなかった行："+r.errs.slice(0,3).join("／")+"）":"");
+  go("slist");
+}
+function viewSImp(){
+  return `
+  <h1>📥 ストレッチを取り込む</h1>
+  <p class="sub">stretch.html の「テキストを見る」でコピーしたもの、またはAIに書いてもらったものを貼ります。<code>プログラム名:</code> から始まる塊を複数まとめて貼れます。同じ名前は上書き、違えば追加。</p>
+  ${sMsg?`<p class="note">${esc(sMsg)}</p>`:""}
+  <textarea id="s_in" style="width:100%;min-height:240px;font-size:13px;background:#0f131a;color:#e6e9ef;border:1px solid #262d3a;border-radius:10px;padding:8px"></textarea>
+  <button class="btn" onclick="stDoImp()">取り込む</button>
+  <p class="note">1行1種目：<code>種目名 | 秒数 | 左右 | やり方 | できないときは</code></p>
+  <button class="btn ghost" onclick="go('slist')">戻る</button>`;
+}
+function viewSText(){
+  return `
+  <h1>🧘 テキスト</h1>
+  <textarea id="s_out" style="width:100%;min-height:280px;font-size:13px;background:#0f131a;color:#e6e9ef;border:1px solid #262d3a;border-radius:10px;padding:8px" readonly>${esc(sBuf)}</textarea>
+  <button class="btn" onclick="(function(){var t=document.getElementById('s_out');t.select();try{navigator.clipboard.writeText(t.value);}catch(e){try{document.execCommand('copy');}catch(e2){}}})()">コピー</button>
+  <button class="btn ghost" onclick="go('slist')">戻る</button>`;
+}
+function viewSDone(){
+  var r=sDone;
+  return `
+  <h1>🧘 おつかれさまでした</h1>
+  <div class="card">
+    <div class="big" style="font-size:40px;margin:2px 0">${mmss(r.sec||0)}</div>
+    <div class="bigsub">${esc(r.name)} ／ ${r.done}/${r.total} 種目</div>
+  </div>
+  <button class="btn" onclick="sDone=null;go('home')">ホームへ</button>
+  <button class="btn ghost" onclick="sDone=null;sMsg='';go('slist')">ストレッチの一覧へ</button>`;
+}
+
 function startSessionNow(r,warm){
   /* v4: セッション開始時点の環境をそのまま記録に固定する（途中で環境設定を変えても、
      この回の記録・前回値の比較には影響しない）。 */
   unlockAudio();   /* v6 (2026-09-03): いちばん最初のタップで音を開通させる */
   DB.active={date:Date.now(),routine:r,sets:[],marked:false,env:curEnv()};
   if(warm) DB.active.warm=warm;   /* v32: ほぐしの記録 */
-  save(); tmpW=null; tmpR=null; tmpB=null; startSessionClock(); go("work");
+  save(); tmpW=null; tmpR=null; tmpB=null; tmpI=null; startSessionClock(); go("work");
 }
 function setEnv(env){
   if(!ENVS.some(function(x){return x.id===env})) return;
@@ -4108,7 +4587,7 @@ function setEnv(env){
 }
 /* v6 (2026-09-03): 種目を開くのは必ずタップなので、ここでも音を開通させておく。
    休憩に入る前に1回通しておけば、あとで setInterval から鳴らしても止められない。 */
-function openEx(id){ unlockAudio(); curId=id; tmpW=null; tmpR=null; tmpB=null; go("ex"); }
+function openEx(id){ unlockAudio(); curId=id; tmpW=null; tmpR=null; tmpB=null; tmpI=null; go("ex"); }
 function bumpW(d){
   const e=def(curId,(DB.active&&DB.active.env)||"gym"); if(!e || !e.step) return;
   tmpW=Math.max(0, Math.round((tmpW + d*e.step)*100)/100); render();
@@ -4170,6 +4649,7 @@ function quickAdd(){
   const e5=def(curId,(s.env||"gym")), ld5=loadOf(e5);
   const rec={id:curId, w:(ld5==="kg"?tmpW:0), reps:tmpR, t:Date.now(), ld:ld5};
   if(ld5==="band") rec.bd=tmpB;
+  if(isBench(e5) && typeof tmpI==="number") rec.inc=tmpI;   /* v35: ベンチの傾斜 */
   s.sets.push(rec);
   save();
   const n=n0+1, tgt=setsOf(curId);
@@ -4214,7 +4694,20 @@ if(DB.crun && DB.crun.start){
 }
 /* v32: ほぐしの途中で再読み込みされたら続きから。2時間を過ぎていたら捨てる。 */
 if(DB.wrun){
-  if(DB.active || !DB.wrun.list || Date.now()-(DB.wrun.start||0)>2*3600*1000){ DB.wrun=null; save(); }
+  if(DB.wrun.mode==="stretch"){
+    /* v34: ストレッチは翌朝4時まで続きから。閉じていたあいだは止まっていた扱いにする（戻ってから ▶）。 */
+    if(!DB.wrun.list || Date.now()>stCutoff(DB.wrun.start)){ DB.wrun=null; save(); }
+    else{
+      var _w=DB.wrun, _n=Date.now();
+      if(!_w.paused){
+        _w.acc+=Math.max(0, Math.min(_n,_w.endAt)-_w.seg);
+        _w.left=(_w.endAt>_n)?Math.max(1,Math.ceil((_w.endAt-_n)/1000)):_w.list[_w.i].s;
+        _w.paused=true; save();
+      }
+      warmLoop();
+    }
+  }
+  else if(DB.active || !DB.wrun.list || Date.now()-(DB.wrun.start||0)>2*3600*1000){ DB.wrun=null; save(); }
   else { warmLoop(); view="warm"; }
 }
 
@@ -4317,7 +4810,8 @@ function fbCtx(){
     cardio:"有酸素", crun:"有酸素の実行中", cin:"有酸素の入力", cplan:"有酸素のプラン",
     cpick:"有酸素の選択", cimp:"有酸素の取り込み", ctext:"有酸素の書式",
     cspec:"有酸素の仕様", cgraph:"有酸素のグラフ",
-    warm:"ほぐしの実行中", wprompt:"ほぐしの確認", wset:"ほぐしの中身", wtext:"ほぐしのテキスト", wimp:"ほぐしの取り込み"};
+    warm:"ほぐし・ストレッチの実行中", wprompt:"ほぐしの確認", wset:"ほぐしの中身", wtext:"ほぐしのテキスト", wimp:"ほぐしの取り込み",
+    slist:"ストレッチの一覧", simp:"ストレッチの取り込み", stext:"ストレッチのテキスト", sdone:"ストレッチの完了"};
   var s = NM[v] || v;
   try{ if(DB.active && DB.active.routine) s += "（ルーティン"+DB.active.routine+"）"; }catch(e){}
   try{ if(curId){ var e0 = ex(curId); if(e0 && e0.name) s += "／"+e0.name; } }catch(e){}
@@ -4327,7 +4821,7 @@ function fbCtx(){
 /* 実行中は送らせない（前面のアプリが切り替わるため）。 */
 function fbCanSend(){
   try{ if(DB.active) return false; }catch(e){}
-  try{ if(view==="crun" || DB.wrun) return false; }catch(e){}
+  try{ if(view==="crun" || (DB.wrun && !DB.wrun.paused)) return false; }catch(e){}   /* v34: 止めてあるストレッチは送信を妨げない */
   return true;
 }
 
