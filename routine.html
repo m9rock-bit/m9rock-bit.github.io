@@ -995,6 +995,7 @@ try{
   if(!Array.isArray(DB.plans)) DB.plans = [];
   if(!DB.relax || typeof DB.relax!=="object") DB.relax = { set:"ベッドタイムルーティン", from:"20:15", to:"22:00", day:"" };
   if(!DB.relaxEve || typeof DB.relaxEve!=="object") DB.relaxEve = { set:"夕食のあと", from:"19:00", to:"20:30", day:"" };   /* v128: 🛋 の枠を時間帯で分ける（夕食後〜20:30＝🌙 夕食のあと／20:30〜＝ベッドタイム）★読み戻しにも足してある */   /* v106: 🛋 ゆるめる（★読み戻しにも足してある） */
+  if(!DB.ybMin || typeof DB.ybMin !== "object") DB.ybMin = {};   /* v150: 候補ごとのタイマーの分（名前→分。★読み戻しにも足してある） */
   if(!Array.isArray(DB.ybOpts)) DB.ybOpts = ybDefOpts();   /* v141: 🌙 ひと区切りしたら の候補（★読み戻しにも足してある） */
   if(!Array.isArray(DB.ybDinner)) DB.ybDinner = ybDefDinner();   /* v141: 🍲 今夜のごはんの一覧 */
   if(!DB.ybV143){ ybAddV143().forEach(function(k){ if(DB.ybOpts.indexOf(k) < 0) DB.ybOpts.push(k); }); DB.ybV143 = 1; }   /* v143: 12/01 チャットの休み方の案を候補に足す（1回だけ。消したものは戻さない） */
@@ -1007,11 +1008,15 @@ try{
     if(p.relax && typeof p.relax==="object") DB.relax = p.relax;   /* v106 */
     if(p.relaxEve && typeof p.relaxEve==="object") DB.relaxEve = p.relaxEve;   /* v128 */
     if(p.mig_ad128===true) DB.mig_ad128 = true;
-    if(p.mig145===true) DB.mig145 = true;   /* v145: 場面のセット・候補の一覧を一度だけ差し込んだ印（★無いと消しても戻る） */
+    if(p.mig145===true) DB.mig145 = true;
+    if(p.mig147===true) DB.mig147 = true;
+    if(p.enTitles===false) DB.enTitles = false;   /* v149: タイトルの英語表示（既定オン・オフにしたときだけ持つ） */   /* v147: 候補の ✂️ 今日の線を引く → 📥 Reset に置き換えた印 */   /* v145: 場面のセット・候補の一覧を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.nsc && typeof p.nsc==="object") DB.nsc = p.nsc;   /* v145: ▶ 次の場面の時間帯と 👶 の日ごとのオン／オフ */   /* v128: 🌙 夕食のあと を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.scSceneOv && typeof p.scSceneOv==="object") DB.scSceneOv = p.scSceneOv;   /* v128: ⏳ の「仕事中／家」の切り替え（その日だけ） */
     if(p.outlook && typeof p.outlook==="object") DB.outlook = p.outlook;   /* v106 */
-    if(Array.isArray(p.ybOpts) && p.ybOpts.length) DB.ybOpts = p.ybOpts;   /* v141 */
+    if(Array.isArray(p.ybOpts) && p.ybOpts.length) DB.ybOpts = p.ybOpts;
+    if(p.ybMin && typeof p.ybMin==="object") DB.ybMin = p.ybMin;   /* v150 */
+    if(p.mig150===true) DB.mig150 = true;   /* v150 */   /* v141 */
     if(Array.isArray(p.ybDinner)) DB.ybDinner = p.ybDinner;   /* v141 */
     if(typeof p.chime==="boolean") DB.chime = p.chime;
     if(typeof p.voice==="boolean") DB.voice = p.voice;
@@ -1244,6 +1249,27 @@ if(!DB.mig145){
   DB.sets.forEach(function(s){ if(s.id==="afterdinner" || s.id==="oneope" || /ワンオペの夜/.test(s.name||"")){ if(!s.archived){ s.archived = true; s.arch145 = 1; } } });
   DB.ybOpts = ybMig145(DB.ybOpts);
   nsCfg();
+  save();
+}
+/* v147: 候補の一覧の「✂️ 今日の線を引く」を「📥 Reset」に一度だけ置き換える（✂️ は 📥 の中から行ける）。以後は編集した内容が正。 */
+if(!DB.mig147){
+  DB.mig147 = true;
+  if(Array.isArray(DB.ybOpts)){
+    var _hasDp = DB.ybOpts.some(function(k){ return /^📥/.test(k); });
+    DB.ybOpts = DB.ybOpts.map(function(k){ return (/^✂/.test(k) && !_hasDp) ? "📥 Reset" : k; }).filter(function(k, i, a){ return a.indexOf(k) === i; });
+  }
+  save();
+}
+/* v148: 名前を「📥 出して一手」→「📥 Reset」に（12/01 チャットのご回答）。v147 を開いた端末の一覧も置き換える。 */
+if(Array.isArray(DB.ybOpts) && DB.ybOpts.some(function(k){ return k === "📥 出して一手"; })){
+  DB.ybOpts = DB.ybOpts.map(function(k){ return k === "📥 出して一手" ? "📥 Reset" : k; });
+  save();
+}
+/* v150: 候補の名前に書いた「15分」「15〜20分」を名前から外し、DB.ybMin（名前→分）へ移す（一度だけ）。以後は ✏️ 候補を直す の ⏱ で変える。 */
+if(!DB.mig150){
+  DB.mig150 = true;
+  if(!DB.ybMin || typeof DB.ybMin !== "object") DB.ybMin = {};
+  if(Array.isArray(DB.ybOpts)){ var _sp = ybSplitMin(DB.ybOpts); DB.ybOpts = _sp.opts; Object.keys(_sp.min).forEach(function(k){ if(DB.ybMin[k] == null) DB.ybMin[k] = _sp.min[k]; }); }
   save();
 }
 /* v128: 🌙 夕食のあと を一度だけ差し込む（🛟 の前）。以後は編集・削除した内容が正（v50 の教訓） */
@@ -1813,7 +1839,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v145 ・ 2026-12-01";
+var APPVER = "切り替えルーティン v150 ・ 2026-12-01";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -4838,6 +4864,7 @@ function render(){
     else if(_f && _f.stale && new Date().getHours() < 12) h = '<p style="margin:0 0 8px;color:#e8c99a;font-size:12.5px;line-height:1.7">📋 今日のタスク一覧はまだ取り込んでいません（✂️ 今日の線・🎯 で使います）　<a class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" href="'+esc(lnSendUri())+'">Obsidianでコピー</a>　<button class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" onclick="ftFromClip()">📋 取り込む</button></p>' + h;
   }
   document.getElementById("app").innerHTML = h;
+  try{ enTitles(document.getElementById("app")); }catch(e){}   /* v149 */
   foldNotes();   /* v40 */
   fbLeaveBusy();   /* v59 */
 }
@@ -4978,6 +5005,7 @@ function viewMisc(){
   h += '<button class="btn ghost" onclick="go(\'log\')">📖 これまでの記録</button>';
   h += '<button class="btn ghost" onclick="revGo(null)">📊 ルーティンの振り返り（実績とメモ）</button>';
   h += '<div class="sec">そのほか</div>';
+  h += '<button class="btn ghost" onclick="DB.enTitles=(DB.enTitles===false);save();render()">🔤 タイトルを英語で表示：'+(DB.enTitles===false ? 'オフ（日本語）' : 'オン')+'</button>';   /* v149 */
   h += '<button class="btn ghost" onclick="bkGo()">💾 バックアップ（書き出し・読み込み）</button>';
   h += '<button class="btn link" onclick="go(\'about\')">このアプリが持たないもの</button>';
   h += '<button class="btn ghost" onclick="go(\'home\')">ホームへ</button>';
@@ -10453,6 +10481,130 @@ function scNext(k){
   }
   view = "home"; render();
 }
+/* ===================== v147（2026-12-01 個人秘書チャット・ご回答「1つにまとめ直す」・名前「📥 Reset」）=====
+   まだ仕事は終わりではないが、溜まっている・考えがまとまらないときの受け皿。終業の ✂️ 今日の線 もここから行く。
+   ① 仕事で出たことを書き出す（1行に1つ・整えない）
+   ② 登録済みのタスク（今日まで）と並べて、まず取り掛かる1つだけ選ぶ
+   ③ その1つで 🎯 集中ブロック／今日はここまでなら ✂️ 今日の線を引く／📤 出したものを送る・残す／🕞 記録して閉じる
+   ★書き出しは scCur.dig（✍️ 深掘りと同じ欄）・選んだ1つは scCur.mark。出したものを仕事のタスクにするのは lnEnsureTask（op add・📤 で Obsidian へ）。 */
+function dpGo(){ scKeep(); scEnsure(); if(scCur){ scCur.next = "📥 Reset"; scCur.mark = ""; } save(); view = "sc"; scStep = "dp1"; render(); }
+function dpQ(s){ return esc(String(s)).replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
+function dpPickNew(i){ scKeep(); var a = scLines(); if(!scCur || !a[i]) return; scCur.mark = (scCur.mark === a[i]) ? "" : a[i]; scCur.dpTask = false; save(); render(); }
+function dpPickTask(t){ scKeep(); if(!scCur) return; scCur.mark = (scCur.mark === t) ? "" : t; scCur.dpTask = !!scCur.mark; save(); render(); }
+function dpAddAll(){ var a = scLines(), n = 0; a.forEach(function(t){ if(!planTaskOf(t)){ lnEnsureTask(t); n++; } }); if(scCur) scCur.dpAdded = Date.now(); save(); ftMsg = n ? "📥 出したもの "+n+"件を仕事のタスクに入れました（📤 で Obsidian へ）。" : "📥 出したものは、もうタスクにあります。"; ftMsgAt = Date.now(); render(); }
+function dpFocus(){
+  var x = scCur, m = x ? x.mark : ""; if(!m) return;
+  x.next = "📥 Reset → 🎯 集中ブロック"; save();
+  scCur = null; scStep = "state";
+  lnToPlan([m]);
+  ftMsg = "📥 まず「"+m+"」。分を直して ▶ で始めてください（集中中に ✅・✂️ が使え、終わったら 📤 で Obsidian に戻せます）。"; ftMsgAt = Date.now(); render();
+}
+function dpLine(){
+  var x = scCur; if(!x) return;
+  scLines().forEach(function(t){ if(!planTaskOf(t)) lnEnsureTask(t); });   /* 出したものも ✂️ の一覧に並ぶように */
+  lnGo();
+  x.next = "📥 Reset → ✂️ 今日の線を引く"; save();
+}
+function viewDp(h){
+  var c = scCur || { dig:"", mark:"" };
+  var hd = function(t){ return '<p style="margin:14px 0 6px;font-weight:600;line-height:1.6">'+t+'</p>'; };
+  var sub = function(t){ return '<p style="margin:0 0 8px;color:#8ea3b8;font-size:12.5px;line-height:1.75">'+t+'</p>'; };
+  var tm = (typeof ftMsg!=="undefined" && ftMsg && Date.now()-ftMsgAt < 60000) ? sub(esc(ftMsg)) : "";
+  h += '<p style="margin:0 0 4px;color:#e0a86a;font-size:13px">📥 Reset　「全部出して、一手だけ」</p>';
+  if(scStep === "dp1"){
+    h += hd('① 仕事で出たこと・溜まっていることを、思いつくまま（1行に1つ）');
+    h += sub('整えなくて大丈夫です。タスクの形でなくても、気になっていることでも。');
+    h += '<textarea class="inp" id="sc_dig" rows="8" style="width:100%" placeholder="・〇〇さんへの返事\n・資料のどこから手をつけるか\n・明日の打ち合わせの段取り">'+esc(c.dig||"")+'</textarea>';
+    h += '<button class="btn" onclick="scTo(\'dp2\')">出した → 並べる</button>';
+    h += '<button class="btn link" style="padding:7px" onclick="scTo(\'dp2\')">書くものはない → 登録済みから選ぶ</button>';
+    h += scCloseLink('🕞 記録して閉じる（Obsidian へ）');
+  }else if(scStep === "dp2"){
+    var a = scLines(), T = lnTasksToday();
+    h += hd('② まず取り掛かる1つ（1つだけ）');
+    h += sub('ほかは置いておいて大丈夫。あとで ✂️ や 🎯 の中で扱えます。');
+    if(a.length){
+      h += '<div style="font-size:12.5px;color:#e0a86a;margin:6px 0 4px">📥 いま出したもの（'+a.length+'）</div>';
+      a.forEach(function(x, i){ var on = (c.mark === x);
+        h += '<button class="setb" style="margin:0 0 4px;padding:7px 10px;text-align:left;font-size:14px;min-height:0'+(on?';border:1px solid #e0a86a;color:#e0a86a;background:#2a2318':'')+'" onclick="dpPickNew('+i+')">'+(on?'● ':'')+esc(x)+'</button>'; });
+    }
+    h += '<div style="font-size:12.5px;color:#e0a86a;margin:12px 0 4px">📋 登録済みのタスク（今日まで）</div>';
+    h += lnFreshCard();
+    if(T.length) h += lnPickHtml(T, function(x){ return c.mark === x.t; }, function(x){ return "dpPickTask('"+dpQ(x.t)+"')"; }, false);
+    else h += sub('タスクの一覧がありません（上の 📋 で取り込めます）。');
+    h += tm;
+    if(c.mark) h += '<button class="btn" style="position:sticky;bottom:8px;margin-top:10px" onclick="scTo(\'dp3\')">「'+esc(c.mark.slice(0,30))+'」に決める</button>';
+    h += '<button class="btn link" style="padding:7px" onclick="scTo(\'dp1\')">← 書き出しに戻る</button>';
+  }else{
+    var a3 = scLines(), newN = a3.filter(function(t){ return !planTaskOf(t); }).length;
+    h += hd('③ 一手：「'+esc(c.mark||"")+'」');
+    h += sub('まずこれだけ。ここからどう進めますか？');
+    if(c.mark) h += '<button class="btn" onclick="dpFocus()">🎯 集中ブロックで取り掛かる</button>';
+    h += '<button class="btn ghost" onclick="dpLine()">✂️ 今日はここまで。線を引く<small style="display:block;font-size:12px;color:#8ea3b8;font-weight:400">出したものも一覧に入れて、今日やり切るもの・残りの行き先を決める</small></button>';
+    if(newN) h += '<button class="btn ghost" onclick="dpAddAll()">＋ 出したもの '+newN+'件を仕事のタスクに入れる（📤 で Obsidian へ）</button>';
+    if(a3.length) h += '<button class="btn ghost" style="background:#1d2a38" onclick="scTo(\'send\')">📤 出したものを送る・残す（AIへ・仕事・メモ・会社のClaude）</button>';
+    h += tm;
+    h += scCloseLink('🕞 記録して閉じる（Obsidian へ）');
+    h += '<button class="btn link" style="padding:7px" onclick="scTo(\'dp2\')">← 選び直す</button>';
+  }
+  return h;
+}
+/* ===================== v149（2026-12-01 個人秘書チャット「routineの各タイトルを英語に。説明は日本語のままでいい」・ご回答＝画面の見出し＋候補・短くラベル風）=====
+   表示の直前に、画面の文字のうち「タイトルそのもの」（下の表にある言葉だけでできた短い文字）を英語に置き換える。
+   ★データ（候補の一覧 DB.ybOpts・セット名・記録・日次ノートへの行）は日本語のまま＝動き（optAct の判定・タイマーの分）も記録の形も変わらない。
+   ★説明文（<small>・文章）は表にない言葉を含むので置き換わらない。ご自分で作ったセット名も表にないのでそのまま。
+   ★⚙ そのほか の「🔤 タイトルを英語で表示」でオフにできる（DB.enTitles＝false）。 */
+var EN_T = {
+  "⋯ 別の場面":"⋯ Other Scenes", "▶ 次の場面":"▶ Next Scene",
+  "🕞 気持ちがゆらいだら":"🕞 Check-in", "🕞 セルフコンディション":"🕞 Check-in",
+  "🌙 ひと区切りしたら":"🌙 Break Point", "朝に決めたこと":"Morning Plan", "いつもの1つ目":"Default", "もう1回のひと区切り":"One More", "選び直し":"Changed",
+  "📌 最初にやること":"📌 First Steps", "▶ 続き":"▶ Resume", "🌅 今日の見通し":"🌅 Day Outlook", "🛑 ここでやめる":"🛑 Stop Here",
+  "🍵 ひと息":"🍵 Breather", "🍽️ 食事を記録":"🍽️ Meal Log", "🍽️ 食事を記録する":"🍽️ Meal Log", "🍽 食事を記録":"🍽 Meal Log", "📝 今日を閉じる":"📝 Close Day",
+  "すべて":"All", "仕事（平日）":"Work (Weekday)", "休日":"Off Day",
+  "🎯 集中ブロック":"🎯 Focus Block", "🛌 就寝":"🛌 Bedtime", "📤 記録を送る":"📤 Send Logs", "⚙ 設定・編集":"⚙ Settings", "⚙ そのほか":"⚙ More",
+  "受け皿・リスト":"Lists", "夜":"Night", "記録・振り返り":"Logs & Review", "そのほか":"Other", "設定":"Settings", "候補":"Options",
+  "🌾 よはく／やることリスト":"🌾 Yohaku / To-do", "🎉 楽しみリスト":"🎉 Joy List", "🧸 子供と一緒のあいだに":"🧸 With Kids",
+  "🗣 声かけの言い換え":"🗣 Rephrase", "📏 満腹度のものさし":"📏 Fullness Scale", "満腹度のものさし":"Fullness Scale",
+  "📖 これまでの記録":"📖 History", "これまでの記録":"History", "📊 ルーティンの振り返り":"📊 Routine Review",
+  "💾 バックアップ":"💾 Backup", "🧘 ストレッチのプログラム":"🧘 Stretch Programs", "セットを編集・追加・削除":"Edit Sets",
+  "候補を直す":"Edit Options", "✏️ 候補を直す":"✏️ Edit Options", "⚙ 集中の設定":"⚙ Focus Settings",
+  "✂️ 今日の線を引く":"✂️ Draw the Line", "🚶 場所を変える":"🚶 Change Places", "🍲 夕食を考える":"🍲 Dinner Plan", "いつもの一覧":"Usual List",
+  "✍️ 深掘り":"✍️ Deep Dive", "🌬️ 呼吸法":"🌬️ Breathing", "⋯ ほか":"⋯ More",
+  "☕ 温かい飲み物":"☕ Warm Drink", "👜 お疲れ様の軽食":"👜 Reward Snack", "🎧 ぼーっと動画":"🎧 Zone-out Video", "🛋 ゆるめる":"🛋 Unwind",
+  "🚶 散歩":"🚶 Walk", "🏃 ジョギング":"🏃 Jog", "🧖 サウナ":"🧖 Sauna", "🧖 ジムのサウナ":"🧖 Gym Sauna", "🛁 湯船":"🛁 Bath", "😴 昼寝":"😴 Nap", "🧹 片づけ":"🧹 Tidy Up",
+  "🫖 カフェで一人":"🫖 Café Solo", "🛍 欲しい物を調べる":"🛍 Wishlist Research"
+};
+function enPart(s){
+  s = String(s||"").trim(); if(!s) return null;
+  if(EN_T[s]) return EN_T[s];
+  var m = s.match(/^(.*?)\s*(\d+)\s*(?:[〜~～\-]\s*(\d+)\s*)?分$/); if(m && EN_T[m[1].trim()]) return EN_T[m[1].trim()]+" "+m[2]+(m[3] ? "–"+m[3] : "")+" min";
+  m = s.match(/^(.*?)\s*(\d+)件$/); if(m && EN_T[m[1].trim()]) return EN_T[m[1].trim()]+" ("+m[2]+")";
+  m = s.match(/^(.*?)(（[^（）]*）)$/); if(m && m[1].trim()){ var a = enPart(m[1]); if(a) return a + m[2]; }
+  return null;
+}
+function enAny(s){
+  var r = enPart(s); if(r) return r;
+  var seps = [" → ", " ・ ", "："];
+  for(var i=0;i<seps.length;i++){
+    if(s.indexOf(seps[i]) > 0){ var ps = s.split(seps[i]), f = enAny(ps[0]); if(f) return [f].concat(ps.slice(1).map(function(x){ return enAny(x) || x; })).join(seps[i]); }
+  }
+  return null;
+}
+function enText(t){
+  var lead = (t.match(/^\s*(?:[●○└]\s*)?/)||[""])[0], trail = (t.match(/\s*▶\s*$/)||[""])[0];
+  var s = t.slice(lead.length, t.length - trail.length).trim(); if(!s) return null;
+  var r = enAny(s);
+  return r ? lead + r + trail : null;
+}
+function enTitles(root){
+  if(DB.enTitles === false || !root || !document.createTreeWalker) return;
+  var w = document.createTreeWalker(root, 4, null), n, L = [];
+  while((n = w.nextNode())) L.push(n);
+  L.forEach(function(n){
+    var p = n.parentNode; if(!p || /^(SCRIPT|STYLE|TEXTAREA|SMALL)$/.test(p.nodeName)) return;
+    var v = n.nodeValue; if(!v || v.length > 60 || !/[\u3040-\u30ff\u4e00-\u9fff]/.test(v)) return;
+    var r = enText(v); if(r && r !== v) n.nodeValue = r;
+  });
+}
 function scMark(i){
   scKeep();
   var a = String(scCur && scCur.dig || "").split(/\n/).map(function(x){return x.trim();}).filter(Boolean);
@@ -10589,6 +10741,7 @@ function viewSc(){
   }
   else if(scStep === "send") h = viewScSend(h);   /* v98 */
   else if(scStep === "stop" || scStep === "stopped") h = viewScStop(h);   /* v142 */
+  else if(scStep.indexOf("dp") === 0) h = viewDp(h);   /* v147 */
   else if(scStep.indexOf("ln") === 0) h = viewLn(h);   /* v99 */
   if(scStep === "stop" || scStep === "stopped") h += '<button class="btn link" style="padding:7px;opacity:.7" onclick="scClose()">✖ 閉じる（ここまでは残ります）</button>';   /* v142: 「やめた」と紛れないように */
   else h += '<button class="btn link" style="padding:7px;opacity:.7" onclick="scClose()">✖ やめる（ここまでは残ります・あとでホームから記録できます）</button>';
@@ -11667,11 +11820,12 @@ function scWaitStart(k){
   scWaitMore = false;
   scKeep(); scEnsure();
   var x = scCur, now = Date.now();
-  var LB = { relax:"🛋 "+(relaxSet() ? relaxSet().name : "ゆるめるセット"), out:"🎧 ぼーっと動画", rest:"🍵 ひと息", breath:"🌬️ 呼吸法", move:"🚶 場所を変える", ln:"✂️ 今日の線を引く", focus:"🎯 集中ブロック", dig:"✍️ 深掘り", none:"そのまま待つ" };
+  var LB = { relax:"🛋 "+(relaxSet() ? relaxSet().name : "ゆるめるセット"), out:"🎧 ぼーっと動画", rest:"🍵 ひと息", breath:"🌬️ 呼吸法", move:"🚶 場所を変える", ln:"✂️ 今日の線を引く", dp:"📥 Reset", focus:"🎯 集中ブロック", dig:"✍️ 深掘り", none:"そのまま待つ" };
   x.wait = { t:now, end:now + SC_WAIT_MS, res:"", how:k };
   x.next = "⏳15分のあいだに: " + (LB[k] || k);
   save();
   if(k === "ln"){ var nx = x.next; lnGo(); x.next = nx; save(); scWaitTimer(k); return; }
+  if(k === "dp"){ var nx3 = x.next; dpGo(); x.next = nx3; save(); scWaitTimer(k); return; }   /* v147 */
   if(k === "breath" || k === "rest" || k === "move" || k === "focus" || k === "dig"){ var nx2 = x.next; scNext(k); x.next = nx2; save(); scWaitTimer(k); return; }   /* v107: focus・dig も */
   scCur = null; scStep = "state";
   if(k === "relax"){ var s = relaxSet(); if(s){ relaxCfg().day = olDay(); save(); scRunSet(s.id); scWaitTimer(k); return; } }
@@ -11694,6 +11848,17 @@ function scWaitRes(t, res, isLink){
   if(isLink) setTimeout(function(){ render(); }, 1000); else render();
   return true;
 }
+/* v146（2026-12-01 個人秘書チャット）: ⏳ の途中で食べてしまったとき。責めずに記録 → 🛑 ここでやめる（v142）へつなぐ。
+   記録は wait.res="ate"（log.html が読む値のまま）＋ wait.early=true、next に「⏳ 待っている途中で食べた」。 */
+function scWaitEarly(t, isLink){
+  var x = scById(t); if(!x || !x.wait) return true;
+  var now = Date.now(), tag = "⏳ 待っている途中で食べた";
+  x.wait.res = "ate"; x.wait.at = now; x.wait.early = true; x.ateAt = now;
+  x.next = (x.next && x.next !== "閉じた" && x.next.indexOf(tag) < 0) ? (x.next + " → " + tag) : (x.next && x.next.indexOf(tag) >= 0 ? x.next : tag);
+  save();
+  setTimeout(function(){ scMidGo(t); }, isLink ? 1000 : 0);
+  return true;
+}
 function scWaitCard(){
   var a = scWaitList(); if(!a.length) return "";
   var x = a[a.length-1], now = Date.now();
@@ -11702,12 +11867,15 @@ function scWaitCard(){
   if(now < x.wait.end && x.wait.how !== "out"){   /* v145: 🎧 から戻ってきたとき（Brave を閉じて routine が開いた）は、15分の前でも「まだ食べたい？」 */
     h += '<div style="font-size:13px;color:#9ac4e8;line-height:1.6">⏳ '+fbHm(new Date(x.wait.end))+' まで待っています（あと約'+Math.ceil((x.wait.end-now)/60000)+'分）<br><span style="font-size:12px;color:#8ea3b8">食べてもいい、ただし15分後に。</span></div>';
     h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitRes('+x.t+',\'ok\')">🙆 もう大丈夫（食べない）</button>';
+    var u0 = mealUri(MEAL.cmdLog);   /* v146: 待っている途中で食べてしまった → Meal Log で記録 → 戻ると 🛑 ここでやめる の画面 */
+    if(u0) h += '<a class="btn link" style="display:block;text-align:center;padding:4px;font-size:12px;color:#d9a0a0" href="'+esc(u0)+'" onclick="return scWaitEarly('+x.t+',true)">🍽 待っている途中で食べてしまった（記録して、やめる画面へ）</a>';
+    else h += '<button class="btn link" style="padding:4px;font-size:12px;color:#d9a0a0" onclick="scWaitEarly('+x.t+',false)">🍽 待っている途中で食べてしまった（やめる画面へ）</button>';
   }else{
     h += '<div style="font-size:14px;color:#9ac4e8;margin-bottom:4px">'+(now < x.wait.end ? '🎧 おかえりなさい。まだ食べたい？' : '⏳ 15分たちました。まだ食べたい？')+'</div>';
     var u = mealUri(MEAL.cmdLog);
-    if(u) h += '<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:4px" href="'+esc(u)+'" onclick="return scWaitRes('+x.t+',\'ate\',true)">🍽 食べる（先に Meal Log で記録）</a>';
-    else  h += '<button class="btn" onclick="scWaitRes('+x.t+',\'ate\')">🍽 食べる（先に記録してから）</button>';
-    h += '<button class="btn ghost" onclick="scWaitRes('+x.t+',\'ok\')">🙆 もういい</button>';
+    h += '<button class="btn" style="margin-top:4px" onclick="scWaitRes('+x.t+',\'ok\')">🙆 もういい</button>';   /* v147: もういい を強調（12/01 チャット） */
+    if(u) h += '<a class="btn ghost" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="'+esc(u)+'" onclick="return scWaitRes('+x.t+',\'ate\',true)">🍽 食べる（先に Meal Log で記録）</a>';
+    else  h += '<button class="btn ghost" onclick="scWaitRes('+x.t+',\'ate\')">🍽 食べる（先に記録してから）</button>';
   }
   return h + '</div>';
 }
@@ -11765,14 +11933,31 @@ function viewRelaxPick(){
 function ybAddV143(){ return ["🎧 ぼーっと動画 15分", "🚶 散歩 15分", "🏃 ジョギング 15〜20分（話せる速さ・体が重ければ散歩）", "🧖 ジムのサウナ 60〜75分（サウナ・水風呂・外で休む×2〜3回）", "🛁 湯船 10分", "😴 昼寝 15〜20分（眠い日だけ）", "🥣 汁物を1品作る 15〜20分", "🧹 片づけ 5分", "📷 写真を1枚整える 10分", "📖 読書 10分", "🪑 カフェで何もしない 30分"]; }   /* function にしておく（起動時の読み込みが、この行より先に呼ぶため） */
 function ybDefOpts(){ return ybDef145(); }   /* v145: ③ 次の1つ・⏳15分・🌙 で同じ1つの一覧 */
 /* v145（仕様書_2026-12-01 夜の動線 見本3・問2「カフェは 🫖 に」）: 名前は短く、補足は押したあとの説明（optNote）へ。 */
-function ybDef145(){ return ["☕ 温かい飲み物", "👜 お疲れ様の軽食", "🍲 夕食を考える", "🎧 ぼーっと動画 15分", "🛋 ゆるめる", "🍵 ひと息 7分", "🌬️ 呼吸法", "🚶 散歩 15分", "🏃 ジョギング 15〜20分", "🧖 サウナ 60〜75分", "🛁 湯船 10分", "😴 昼寝 15〜20分", "🧹 片づけ 5分", "🫖 カフェで一人 30分", "🛍 欲しい物を調べる 15分", "🚶 場所を変える", "🎯 集中ブロック", "✂️ 今日の線を引く", "✍️ 深掘り"]; }
+function ybDef145(){ return ["☕ 温かい飲み物", "👜 お疲れ様の軽食", "🍲 夕食を考える", "🎧 ぼーっと動画 15分", "🛋 ゆるめる", "🍵 ひと息 7分", "🌬️ 呼吸法", "🚶 散歩 15分", "🏃 ジョギング 15〜20分", "🧖 サウナ 60〜75分", "🛁 湯船 10分", "😴 昼寝 15〜20分", "🧹 片づけ 5分", "🫖 カフェで一人 30分", "🛍 欲しい物を調べる 15分", "🚶 場所を変える", "🎯 集中ブロック", "📥 Reset", "✍️ 深掘り"]; }
 function ybMig145(a){   /* 旧い初期値の行は新しい一覧に置き換え、ご本人が書き足した行だけ後ろに残す */
   var old = {}; ybAddV143().concat(["☕ 温かい飲み物から", "👜 お疲れ様の軽食", "🍲 今夜のごはんを選ぶ"]).forEach(function(k){ old[k] = 1; });
   var nw = ybDef145(), keep = (Array.isArray(a) ? a : []).filter(function(k){ return !old[k] && nw.indexOf(k) < 0; });
   return nw.concat(keep);
 }
 function ybShowK(k){ return String(k||"").split("▶")[0].trim(); }
-function ybMinOf(k){ var m = /(\d+)\s*(?:[〜~～\-]\s*\d+\s*)?分/.exec(ybShowK(k)); return m ? +m[1] : 0; }
+function ybMinOf(k){
+  var b = ybShowK(k);
+  if(DB.ybMin && DB.ybMin[b] != null){ var v = parseInt(DB.ybMin[b], 10); return v > 0 ? v : 0; }   /* v150: ✏️ 候補を直す の ⏱ で入れた分 */
+  var m = /(\d+)\s*(?:[〜~～\-]\s*\d+\s*)?分/.exec(b); return m ? +m[1] : 0;   /* 名前に「15分」と書いた行（旧い書き方）も読む */
+}
+/* v150: 名前から分を外す（「▶ セット名」の部分はそのまま）。{opts, min} を返す */
+function ybStripMin(k){
+  var s = String(k||""), i = s.indexOf("▶"), head = i < 0 ? s : s.slice(0, i), tail = i < 0 ? "" : s.slice(i);
+  var m = /\s*(\d+)\s*(?:[〜~～\-]\s*\d+\s*)?分/.exec(head);   /* ★正規表現はここに直書き（読み込み直後の一度だけの処理から呼ばれるため var にしない） */ if(!m) return { k:s, m:0 };
+  head = (head.slice(0, m.index) + head.slice(m.index + m[0].length)).replace(/\s+$/,"");
+  return { k:(tail ? head + " " + tail : head), m:+m[1] };
+}
+function ybSplitMin(list){
+  var opts = [], min = {};
+  (list||[]).forEach(function(k){ var r = ybStripMin(k); if(opts.indexOf(r.k) < 0) opts.push(r.k); if(r.m) min[ybShowK(r.k)] = r.m; });
+  return { opts:opts, min:min };
+}
+function ybMinTag(k){ var m = ybMinOf(k); return m ? '<span style="font-size:11.5px;color:#8ea3b8;margin-left:5px;font-weight:400">⏱'+m+'分</span>' : ''; }
 function ybSetOf(k){
   var i = String(k||"").indexOf("▶"); if(i < 0) return null;
   var nm = String(k).slice(i+1).trim(), ss = DB.sets || [], j; if(!nm) return null;
@@ -11784,6 +11969,7 @@ function ybList(day){ var o = (DB.outlook||{})[day||olDay()]; if(!o) return []; 
 var ybQ = [], ybCur = null;
 function ybDefDinner(){ return ["汁物（常備野菜＋汁の素）", "サラダチキン定食", "温玉BASE焼きそば（カット野菜＋ほぐしチキン）", "ねぎだくスタミナBASE焼きそば", "麻婆BASE焼きそば（ローソン麻婆豆腐＋カット野菜炒め）", "🏪 麻婆豆腐＋カット野菜炒め", "🏪 サラダチキン＋おにぎり＋温かいスープ", "🍢 おでん（スーパーのセット／白だしで15分）"]; }
 var YB_WIN_MIN = 90, YB_SC = "ひと区切りしたら";
+var ybAlt = null, ybAltOpen = false, ybCardK = "";   /* v146: 🌙 の大きな表示で選び直した候補 {k,d} */
 var ybSel = { t:"", k:"", d:"" }, ybShow = false, ybPickOpen = false, ybMsg = "", ybMsgAt = 0, ybHideUntil = 0;
 function ybOpts(){ return (Array.isArray(DB.ybOpts) && DB.ybOpts.length) ? DB.ybOpts : ybDefOpts(); }
 function ybDinner(){ return Array.isArray(DB.ybDinner) ? DB.ybDinner : ybDefDinner(); }
@@ -11826,7 +12012,7 @@ function ybPickHtml(inOl){
   h += '<div style="font-size:12px;color:#8ea3b8;margin-bottom:6px">退勤・帰りの移動・帰宅後・空いた時間など、ひと区切りする時刻。1日にいくつでも入れられます。無い日は押さずに進めて大丈夫です。夜の場面（🏠 帰宅〜夕食・🌙 夕食後・💻 寝たあと）は、ホームの ▶ 次の場面 から出ます。</div>';
   ybQ.forEach(function(q, i){ h += '<div style="font-size:13px;margin:0 0 5px;color:#e8c99a">🌙 '+esc(q.t)+' '+esc(ybLabel(q))+' <button class="btn link" style="display:inline;width:auto;padding:0 6px;font-size:12px" onclick="ybDelQ('+i+')">✕</button></div>'; });   /* v143 */
   ybOpts().forEach(function(k){ var on = ybSel.k === k;
-    h += '<button class="btn ghost" style="display:inline-block;width:auto;margin:0 6px 6px 0;text-align:left;padding:6px 9px;font-size:13px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="ybSelKey(\''+esc(k).replace(/'/g,"\\'")+'\')">'+(on?'● ':'')+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+'</button>';
+    h += '<button class="btn ghost" style="display:inline-block;width:auto;margin:0 6px 6px 0;text-align:left;padding:6px 9px;font-size:13px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="ybSelKey(\''+esc(k).replace(/'/g,"\\'")+'\')">'+(on?'● ':'')+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+ybMinTag(k)+'</button>';
     if(on && ybIsDinner(k)){
       h += '<div style="margin:0 0 6px 14px">';
       ybDinner().forEach(function(d){ var dn = ybSel.d === d;
@@ -11861,6 +12047,8 @@ function ybStart(second){
   var y = ybCur || ybToday(), now = Date.now(), k;
   if(!second && y){ y.used = now; k = y.k; }
   else { var day = olDay(); if(!DB.outlook[day]) DB.outlook[day] = { t:now, keys:[], ybOnly:true }; var o = DB.outlook[day]; o.ybMore = (o.ybMore||[]); o.ybMore.push(now); k = ybOpts()[0]; }
+  if(ybAlt){ if(!second && y){ if(!y.k0) y.k0 = y.k; y.k = ybAlt.k; y.d = ybAlt.d; } else { var _o = DB.outlook[olDay()]; if(_o){ _o.ybMoreK = (_o.ybMoreK||[]); _o.ybMoreK.push(ybAlt.k); } } k = ybAlt.k; }   /* v146: 選び直した候補で始める（朝の候補は y.k0 に残す） */
+  ybAlt = null; ybAltOpen = false;
   save(); ybShow = false; ybCur = null;
   if(optAct(k) && !ybIsDinner(k)){ optRun(k); return; }   /* v145: 🍵・🌬️・🚶・🎯・✂️・✍️・🛋・🎧 はその機能へ */
   var s = ybSetOf(k), m = ybMinOf(k);   /* v143: セットにつないだ候補はそのセットを始める／目安の分は iPhone のタイマーへ */
@@ -11868,8 +12056,28 @@ function ybStart(second){
   ybMsg = "✅ 始めました。考えなくて大丈夫、朝の自分が決めてあります。" + (m ? "（iPhone のタイマー "+m+"分）" : ""); ybMsgAt = now; render();
   if(m) setTimeout(function(){ nativeTimer(m*60); }, 300);
 }
-function ybSkip(){ var y = ybCur || ybToday(); if(y && !y.used){ y.used = Date.now(); y.skip = true; save(); } ybShow = false; ybCur = null; render(); }
-function ybLater(){ ybShow = false; ybCur = null; ybHideUntil = Date.now() + 15*60000; render(); }
+function ybSkip(){ ybAlt = null; ybAltOpen = false; var y = ybCur || ybToday(); if(y && !y.used){ y.used = Date.now(); y.skip = true; save(); } ybShow = false; ybCur = null; render(); }
+function ybLater(){ ybAlt = null; ybAltOpen = false; ybShow = false; ybCur = null; ybHideUntil = Date.now() + 15*60000; render(); }
+/* v146（2026-12-01 個人秘書チャット「一区切りの選択肢を変更できるようにして」）: 🌙 の大きな表示で、その場で別の候補に選び直す。
+   一覧は DB.ybOpts（✏️ 候補を直す と同じ）。選んだら ▶ 始める がその候補の動きになる。朝の予約の行（日次ノート）は書き換えない。 */
+function ybAltHtml(k, d){
+  if(!ybAltOpen) return '<button class="btn link" style="padding:8px 4px 0;font-size:12.5px" onclick="ybAltOpen=true;render()">🔄 ほかのにする</button>';
+  var h = '<div style="text-align:left;margin-top:12px;border-top:1px solid #4a4436;padding-top:10px"><div style="font-size:12px;color:#8ea3b8;margin-bottom:6px">いまの自分に合うものへ変えて大丈夫です。</div>';
+  ybOpts().forEach(function(o, i){ var on = (o === k);
+    h += '<button class="btn ghost" style="display:inline-block;width:auto;margin:0 6px 6px 0;text-align:left;padding:6px 9px;font-size:13px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="ybAltPick('+i+')">'+(on?'● ':'')+esc(ybShowK(o))+(ybSetOf(o)?' ▶':'')+ybMinTag(o)+'</button>';
+  });
+  if(ybIsDinner(k)){
+    h += '<div style="margin:2px 0 6px 10px">';
+    ybDinner().forEach(function(x, j){ var dn = (d === x);
+      h += '<button class="btn ghost" style="margin:0 0 5px;text-align:left;padding:6px 10px;font-size:13px'+(dn?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="ybAltDin('+j+')">'+(dn?'● ':'○ ')+esc(x)+'</button>'; });
+    h += '</div>';
+  }
+  h += '<button class="btn link" style="padding:4px;font-size:12px" onclick="ybAltOpen=false;render()">閉じる</button>';
+  if(ybAlt) h += '<button class="btn link" style="padding:4px;font-size:12px" onclick="ybAlt=null;ybAltOpen=false;render()">朝に決めたことに戻す</button>';
+  return h + '</div>';
+}
+function ybAltPick(i){ var o = ybOpts()[i]; if(!o) return; ybAlt = { k:o, d:"" }; if(!ybIsDinner(o)) ybAltOpen = false; render(); }
+function ybAltDin(j){ var x = ybDinner()[j]; if(!x) return; ybAlt = { k:(ybAlt ? ybAlt.k : ybCardK), d:x }; ybAltOpen = false; render(); }
 function ybOpenAt(i){ var L = ybList(); if(!L[i]) return; ybCur = L[i]; ybShow = true; render(); }
 var ybDayMark = "";
 function ybCard(){
@@ -11880,12 +12088,16 @@ function ybCard(){
   if(!ybShow && view === "home" && !curId && ybNear(y) && now > ybHideUntil) ybShow = true;
   if(ybShow){
     if(ybCur) y = ybCur;   /* v143: 「いま開く」で選んだ予約 */
-    var second = !(y && !y.used), k = second ? ybOpts()[0] : y.k, d = second ? "" : y.d, _s = ybSetOf(k), _m = ybMinOf(k);
+    var second = !(y && !y.used), k = second ? ybOpts()[0] : y.k, d = second ? "" : y.d;
+    if(ybAlt){ k = ybAlt.k; d = ybAlt.d; }   /* v146 */
+    ybCardK = k;
+    var _s = ybSetOf(k), _m = ybMinOf(k);
     h += '<div style="border:1px solid #c4a06a;background:#211e18;border-radius:14px;padding:20px 14px;text-align:center;margin:4px 0 12px">'
-       + '<div style="font-size:13px;color:#e8c99a">🌙 ひと区切りしたら ・ '+(second ? (y ? 'もう1回のひと区切り' : 'いつもの1つ目') : '朝に決めたこと（'+esc(y.t)+'）')+'</div>'
+       + '<div style="font-size:13px;color:#e8c99a">🌙 ひと区切りしたら ・ '+(second ? (y ? 'もう1回のひと区切り' : 'いつもの1つ目') : '朝に決めたこと（'+esc(y.t)+'）')+(ybAlt ? ' → 選び直し' : '')+'</div>'
        + '<div style="font-size:24px;margin:12px 0 6px;line-height:1.4">'+esc(ybShowK(k))+(d ? '<div style="font-size:16px;margin-top:4px">'+esc(d)+'</div>' : '')+'</div>'
-       + '<div style="font-size:12.5px;color:#8ea3b8;line-height:1.7">'+esc(ybNote(k, d))+'<br>考えなくてよい。朝の自分が決めてある。</div>'
+       + '<div style="font-size:12.5px;color:#8ea3b8;line-height:1.7">'+esc(ybNote(k, d))+'<br>'+(ybAlt ? 'いまの自分が選び直したもの。それで大丈夫。' : '考えなくてよい。朝の自分が決めてある。')+'</div>'
        + '<button class="btn" style="margin-top:14px;font-size:17px;padding:13px" onclick="ybStart('+(second?'true':'false')+')">'+(_s ? '▶ セット「'+esc(_s.name||"")+'」を始める' : (_m ? '▶ 始める（タイマー '+_m+'分）' : '▶ 始める'))+'</button>'
+       + ybAltHtml(k, d)
        + (second ? '' : '<button class="btn link" style="padding:8px 4px 0;font-size:12.5px" onclick="ybSkip()">今日はやめておく</button>')
        + '<button class="btn link" style="padding:4px;font-size:12px" onclick="ybLater()">あとで</button>'
        + '</div>';
@@ -11923,6 +12135,7 @@ function optAct(k){
   if(/^🎯/.test(k)) return "focus";
   if(/^✂/.test(k)) return "ln";
   if(/^✍/.test(k)) return "dig";
+  if(/^📥/.test(k)) return "dp";   /* v147 */
   if(/^🛋/.test(k)) return "relax";
   if(/^🎧/.test(k)) return "out";
   return "";
@@ -11935,6 +12148,7 @@ function optNote(k, c){
   if(a === "focus") return (c && c.cause) ? "題名に「"+scFirstLine(c.cause)+"」を入れて始めます。" : "原因の一言を題名にして始めます。";
   if(a === "ln") return "今日やり切るものを決めて、残りは「いつ・最初の5分」を決めて渡す。";
   if(a === "dig") return "頭の中を全部書き出す → いちばん重いものに印。";
+  if(a === "dp") return "仕事で出たことを書き出す → 登録済みのタスクと並べて、まず1つ → 🎯 集中ブロックか ✂️ 今日の線へ。";
   if(a === "relax") return "湯たんぽ・温アイマスク・YouTube の音声（ゆるめるセット）。";
   if(a === "out") return "Brave の Playlist → Zen で15分。Brave を閉じると routine が開きます（iPhone のオートメーション）。";
   if(a === "dinner") return "⑴ いつもの一覧から選ぶ ／ ⑵ ✨ いつもと違うレシピ・アレンジ（Spark へ渡す）。";
@@ -11955,7 +12169,8 @@ function optTop(scn){
 }
 function optBtns(ctx, c){
   var A = ybOpts(), scn = scScene(), top = optTop(scn), h = '';
-  var b = function(i){ var k = A[i], n = optNote(k, c);
+  var b = function(i){ var k = A[i], n = optNote(k, c), mm = ybMinOf(k);
+    if(mm && ctx !== "wait") n = '⏱ '+mm+'分' + (n ? ' ・ '+n : '');   /* v150: 設定の分をここに出す（⏳ は15分の待ちが別にあるので出さない） */
     return '<button class="setb" style="margin-bottom:8px" onclick="optGoI('+i+',\''+ctx+'\')">'+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+(n ? '<small>'+esc(n)+'</small>' : '')+'</button>'; };
   h += '<button class="btn link" style="padding:4px;font-size:12px;margin:-4px 0 6px" onclick="scSceneFlip()">いま：'+(scn==="work" ? '💼 仕事中' : '🏠 家・夜')+'　（'+(scn==="work" ? '🏠 家' : '💼 仕事中')+'に切り替える）</button>';
   top.forEach(function(i){ h += b(i); });
@@ -11969,7 +12184,7 @@ function optBtns(ctx, c){
   return h;
 }
 function optGoI(i, ctx){ var k = ybOpts()[i]; if(k) optGo(k, ctx); }
-var WAIT_KEYS = ["relax","out","rest","move","ln","breath","focus","dig"];
+var WAIT_KEYS = ["relax","out","rest","move","ln","breath","focus","dig","dp"];
 function optGo(k, ctx){
   scWaitMore = false;
   var a = optAct(k);
@@ -11988,6 +12203,7 @@ function optGo(k, ctx){
   scKeep(); scEnsure();
   if(a === "breath" || a === "rest" || a === "move" || a === "focus" || a === "dig"){ scNext(a); return; }
   if(a === "ln"){ lnGo(); return; }
+  if(a === "dp"){ dpGo(); return; }   /* v147 */
   scCur.next = ybShowK(k); save(); scCur = null; scStep = "state";
   optRun(k, false);
 }
@@ -12001,6 +12217,7 @@ function optRun(k, noTimer){
   if(a === "relax"){ var rs = relaxSetOf(DB.relax); if(rs){ DB.relax.day = olDay(); save(); scRunSet(rs.id); return; } }
   if(a === "focus"){ if(fStart && !fDone){ focusBack(); return; } scPrefill = ""; fSlot = slotAt(now); fList = []; fMemo = ""; focusBegin("ask"); return; }
   if(a === "ln"){ scGo("opt"); lnGo(); return; }
+  if(a === "dp"){ scGo("opt"); dpGo(); return; }   /* v147 */
   if(a === "dig"){ scGo("opt"); scStep = "dig"; render(); return; }
   if(a === "dinner"){ dnGo(); return; }
   view = curId ? "run" : "home";
@@ -12141,17 +12358,32 @@ function zwHtml(cur){
 function viewYbEdit(){
   var h = '<button class="btn link" style="padding:6px" onclick="go(\'home\')">← ホーム</button>';
   h += '<h1>候補を直す（🕞 ③・⏳15分・🌙 で同じ一覧）</h1>';
-  h += '<p class="hint" style="font-size:12.5px;color:#8ea3b8">1行に1つ。上から順に出ます。いちばん上は、予約が無いとき・使ったあとにもう1回開いたときに出す既定です。<br>「15分」のように目安を書くと、▶ 始める でその分だけ iPhone のタイマーへ渡します（「15〜20分」は最初の数字）。<br>行の最後に「▶ セットの名前」と書くと、▶ 始める でそのセットが始まります（例：🧖 ジムのサウナ ▶ サウナ）。</p>';   /* v143 */
+  h += '<p class="hint" style="font-size:12.5px;color:#8ea3b8">1行に1つ（名前だけ。タイマーの分は下の ⏱ で入れます）。上から順に出ます。いちばん上は、予約が無いとき・使ったあとにもう1回開いたときに出す既定です。<br>名前に「15分」と書いて保存しても、名前から外して ⏱ の分に入ります。<br>行の最後に「▶ セットの名前」と書くと、▶ 始める でそのセットが始まります（例：🧖 ジムのサウナ ▶ サウナ）。</p>';   /* v143 */
   h += '<label>候補</label><textarea id="ybE1" rows="12" style="width:100%;box-sizing:border-box;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:14px">'+esc(ybOpts().join("\n"))+'</textarea>';
   h += '<label style="margin-top:10px;display:block">🍲 夕食を考える：いつもの一覧</label><textarea id="ybE2" rows="9" style="width:100%;box-sizing:border-box;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:14px">'+esc(ybDinner().join("\n"))+'</textarea>';
+  /* v150: ⏱ タイマーの分（候補ごと・空欄＝タイマーなし）。名前には分を書かない */
+  h += '<label style="margin-top:12px;display:block">⏱ タイマーの分（▶ 始める で iPhone のタイマーへ渡す分・空欄はタイマーなし）</label>';
+  h += '<div style="font-size:12px;color:#8ea3b8;margin:0 0 6px">上の一覧を書き換えたときは、いったん 保存 してから分を入れてください。</div>';
+  ybOpts().forEach(function(k, i){ var m = ybMinOf(k);
+    h += '<div style="display:flex;align-items:center;gap:8px;margin:0 0 5px"><span style="flex:1;font-size:13.5px">'+esc(ybShowK(k))+'</span>'
+       + '<input type="number" inputmode="numeric" min="0" max="240" id="ybM'+i+'" value="'+(m || '')+'" placeholder="―" style="width:64px;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:6px;padding:4px 6px;font-size:14px;text-align:right"><span style="font-size:12.5px;color:#8ea3b8">分</span></div>';
+  });
   h += '<button class="btn" style="margin-top:10px" onclick="ybEditSave()">保存</button>';
-  h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="if(confirm(\'最初の候補に戻しますか？\')){DB.ybOpts=ybDefOpts();DB.ybDinner=ybDefDinner();save();render();}">最初の候補に戻す</button>';
+  h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="if(confirm(\'最初の候補に戻しますか？（タイマーの分も最初に戻ります）\')){var _d=ybSplitMin(ybDefOpts());DB.ybOpts=_d.opts;DB.ybMin=_d.min;DB.ybDinner=ybDefDinner();save();render();}">最初の候補に戻す</button>';
   return h;
 }
 function ybEditSave(){
   var a = (document.getElementById("ybE1").value||"").split("\n").map(function(s){ return s.trim(); }).filter(Boolean);
   var b = (document.getElementById("ybE2").value||"").split("\n").map(function(s){ return s.trim(); }).filter(Boolean);
-  DB.ybOpts = a.length ? a : ybDefOpts(); DB.ybDinner = b; save(); go("home");
+  /* v150: ⏱ の欄（保存前の一覧の順）→ 名前ごとの分 */
+  var old = ybOpts(), mins = {};
+  old.forEach(function(k, i){ var e = document.getElementById("ybM"+i); if(!e) return; var v = parseInt(String(e.value||"").replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); }), 10); mins[ybShowK(k)] = (v > 0 ? v : 0); });
+  var sp = ybSplitMin(a.length ? a : ybDefOpts());   /* 名前に「15分」と書いた行は、名前から外して分へ */
+  Object.keys(sp.min).forEach(function(k){ mins[k] = sp.min[k]; });
+  var M = {}; sp.opts.forEach(function(k){ var n = ybShowK(k); if(mins[n] != null) M[n] = mins[n]; else if(DB.ybMin && DB.ybMin[n] != null) M[n] = DB.ybMin[n]; });
+  DB.ybOpts = sp.opts; DB.ybMin = M; DB.ybDinner = b; save();
+  if(document.getElementById("ybM0") && old.join("\n") !== sp.opts.join("\n")){ render(); return; }   /* 一覧を書き換えたら、この画面のまま ⏱ を入れられるように */
+  go("home");
 }
 
 /* 🌅 今日の見通し（正午まで・ホームと実行中の画面の上。言葉の正本は 🌱 B.M.C.の使い方「🕞」節の 🚩 A〜C） */
