@@ -860,6 +860,56 @@ function defaults(){ return [
       "40|場所の一手：歩けるなら少し歩く（トイレ・廊下・ホーム）／立てるなら立って肩を5回まわす／座ったままなら肩をすくめて落とすを5回|体を少し動かします",
       "20|次にやることを1つだけ決める。紙があれば書く、無ければ心の中で言う。決めるのはそれ1つだけ|次にやることを、1つだけ決めます"
     ]) },
+  /* ===== v145（2026-12-01 B.M.C. 仕様書_2026-12-01 夜の動線・ご回答 問1ア／問2「カフェは 🫖 に、それ以外はOK」）=====
+     場面のセット4つ（🚃 電車／🏠 帰宅〜夕食／🌙 夕食後／💻 寝たあと）。ホームの「▶ 次の場面」から始める（hidden＝ふだんの一覧には出さない。編集画面からは直せる）。
+     ★checkOnly＝タイマー無し・順番だけのチェック（時計・残り時間・離席中の音・30秒前の読み上げを出さない。記録の形は他のセットと同じ）。
+     ★「🤐」を含む項目には「🤐 言わずに待つ 3／5／10分」が出る（終わったら音1回だけ・次へは進まない）。
+     ★🌙 夕食後は「👶 今日は子どもの番」オン＝nsEve（7項目）／オフ＝nsEveOff（1項目）。旧「👶 ワンオペの夜」「🌙 夕食のあと」はしまう（archived・戻せる）。 */
+  { id:"nsTrain", icon:"🚃", name:"電車", limit:1800, hidden:true, alarm:"off",
+    note:"乗ったら。寄る日でなければ「買うもの」は ↷ スキップで飛ばしてください。",
+    steps:[
+      "600|タスク処理",
+      "180|Task Sorter で締め",
+      "180|今日を閉じる",
+      "120|🌬️ 呼吸を1回",
+      "120|買うもの（寄る日だけ。それ以外は ↷ スキップ）",
+      "600|残りの時間は動画か目を閉じる"
+    ]},
+  { id:"nsHome", icon:"🏠", name:"帰宅〜夕食", limit:3540, hidden:true, checkOnly:true, alarm:"off",
+    note:"順番だけ。時間は数えません。",
+    steps:[
+      "300|着替え・水筒とお箸セットの回収",
+      "60|食べても飲んでも問題ないものを手に取る（ノンアル・枝豆・お茶・炭酸水 など）",
+      "900|夕食の準備",
+      "1500|夕食（子どもと話す・休日の予定を話題に）",
+      "600|先に食べ終えたら：シンクの片付け・子どもの水筒回収など（ブルーベリーヨーグルトを食べながらでよい）",
+      "180|🪥 歯磨き・マウスウォッシュ（ここが区切り）"
+    ]},
+  { id:"nsEve", icon:"🌙", name:"夕食後", limit:3300, hidden:true, checkOnly:true, alarm:"off",
+    note:"👶 今日は子どもの番。順番だけ。待つところは「🤐 言わずに待つ」を使えます。",
+    steps:[
+      "300|声かけ：しゃがんで「なにして遊んでるの？」→「いま入る？ これが終わったら入る？」 🤐",
+      "900|お風呂サポート＋着替えを脱衣所に並べる",
+      "300|キッチンを出て5分（お茶を飲みながら座る／🧘 夜の5分）",
+      "600|先に座って待つ 🤐",
+      "600|髪",
+      "300|歯の仕上げ",
+      "300|着替え（最初の1枚だけ渡す） 🤐"
+    ]},
+  { id:"nsEveOff", icon:"🌙", name:"夕食後（子どもの番オフ）", limit:300, hidden:true, checkOnly:true, alarm:"off",
+    note:"残業日・夫がいる日。",
+    steps:[
+      "300|キッチンを出て5分（お茶を飲みながら座る／🧘 夜の5分）"
+    ]},
+  { id:"nsBed", icon:"💻", name:"寝たあと", limit:3900, hidden:true, checkOnly:true, alarm:"off",
+    note:"仕事が終わってから緩める。",
+    steps:[
+      "300|PC 立ち上げ",
+      "1800|残りのタスク（大きさが分かっているものだけ）",
+      "600|明日やることを整理",
+      "60|打刻",
+      "1140|🛋 ゆるめる（湯たんぽ・温アイマスク・YouTube の音声）"
+    ]},
   /* v128（2026-11-26 指示_2026-11-26 お願い2・3）: 🌙 夕食のあと。必須は 🪥 だけ（最初の1〜2週間）。
      ♨️・🎧・🧘 は「できたら」＝↷ スキップで飛ばしてよい。中身は他のセットと同じく「セットを編集」から直せる。
      🧘 のストレッチ（約5分・道具なし・子どもの横でも）＝ふくらはぎ／脚の付け根の前（腸腰筋）／牛の顔の脚と腕／脚を上げて足首を回す。 */
@@ -956,7 +1006,9 @@ try{
     if(Array.isArray(p.plans)) DB.plans = p.plans;   /* v99 */
     if(p.relax && typeof p.relax==="object") DB.relax = p.relax;   /* v106 */
     if(p.relaxEve && typeof p.relaxEve==="object") DB.relaxEve = p.relaxEve;   /* v128 */
-    if(p.mig_ad128===true) DB.mig_ad128 = true;   /* v128: 🌙 夕食のあと を一度だけ差し込んだ印（★無いと消しても戻る） */
+    if(p.mig_ad128===true) DB.mig_ad128 = true;
+    if(p.mig145===true) DB.mig145 = true;   /* v145: 場面のセット・候補の一覧を一度だけ差し込んだ印（★無いと消しても戻る） */
+    if(p.nsc && typeof p.nsc==="object") DB.nsc = p.nsc;   /* v145: ▶ 次の場面の時間帯と 👶 の日ごとのオン／オフ */   /* v128: 🌙 夕食のあと を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.scSceneOv && typeof p.scSceneOv==="object") DB.scSceneOv = p.scSceneOv;   /* v128: ⏳ の「仕事中／家」の切り替え（その日だけ） */
     if(p.outlook && typeof p.outlook==="object") DB.outlook = p.outlook;   /* v106 */
     if(Array.isArray(p.ybOpts) && p.ybOpts.length) DB.ybOpts = p.ybOpts;   /* v141 */
@@ -1177,6 +1229,21 @@ if(!DB.mig_reward67 && !curId){
     var line = "60|" + RW67;
     if(at >= 0) s.steps.splice(at+1, 0, line); else s.steps.push(line);
   });
+  save();
+}
+/* v145: 場面のセット4つ（＋👶 オフ用）を一度だけ差し込み、旧「👶 ワンオペの夜」「🌙 夕食のあと」をしまう（archived＝編集画面の「アーカイブ済み」から戻せる）。
+   候補の一覧（DB.ybOpts）は仕様書の19件に組み直す（ご本人が自分で書き足した行は後ろに残す）。以後は編集した内容が正。 */
+if(!DB.mig145){
+  DB.mig145 = true;
+  ["nsTrain","nsHome","nsEve","nsEveOff","nsBed"].forEach(function(id){
+    if(DB.sets.some(function(s){return s.id===id;})) return;
+    var z = defaults().filter(function(s){return s.id===id;})[0]; if(!z) return;
+    var at = DB.sets.length; DB.sets.forEach(function(s,i){ if(s.rescue && i<at) at = i; });
+    DB.sets.splice(at, 0, z);
+  });
+  DB.sets.forEach(function(s){ if(s.id==="afterdinner" || s.id==="oneope" || /ワンオペの夜/.test(s.name||"")){ if(!s.archived){ s.archived = true; s.arch145 = 1; } } });
+  DB.ybOpts = ybMig145(DB.ybOpts);
+  nsCfg();
   save();
 }
 /* v128: 🌙 夕食のあと を一度だけ差し込む（🛟 の前）。以後は編集・削除した内容が正（v50 の教訓） */
@@ -1746,7 +1813,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v143 ・ 2026-12-01";
+var APPVER = "切り替えルーティン v145 ・ 2026-12-01";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -1926,7 +1993,7 @@ function tickRender(){
      項目を進めるたびの保存だけだと、1つの項目に長く居るあいだが無防備になる。 */
   if(view==="run" && curId && Date.now()-lastRunSave > 10000) saveRun();
   /* v30→v39: 項目の残り30秒で読み上げる（入力欄を開いていても数える） */
-  if(view==="run" && curId) thirdCheck();
+  if(view==="run" && curId && !(setOf(curId)||{}).checkOnly) thirdCheck();   /* v145: 順番だけのセットは読み上げない */
   /* v37: 後回しの時間が来たら、この回に1度だけ合図する。
      画面を開いていないあいだは鳴らない（そこはiPhone標準タイマーが受け持つ）。 */
   if(view==="run" && curId && snDue() && !snSaid){ snSaid = true; chimeWake(); }
@@ -1946,6 +2013,7 @@ function tickRender(){
   if(fSplitUI && fSplitUI.step==="input" && view==="focus") return;   /* v119: ✂️ 分ける の入力中は描き直さない */
   if(view==="focusPlan" && document.activeElement && document.activeElement.id==="ask_q") return;   /* v112 */
   if(view==="sc") return;   /* v97: 🕞 は入力欄がある画面。描き直すと打った文字が消える */
+  if(view==="dn") return;   /* v145: 🍲 の入力欄 */
   render();
 }
 function ioVal(){ var el = document.getElementById("io_text"); return el ? el.value : ""; }
@@ -4760,9 +4828,10 @@ function render(){
   else if(view==="relaxPick") h = viewRelaxPick();   /* v106 */
   else if(view==="prefs") h = viewPrefs();   /* v128 */
   else if(view==="ybedit") h = viewYbEdit();   /* v141 */
+  else if(view==="dn") h = viewDn();   /* v145: 🍲 夕食を考える */
   if(view==="home" || view==="run") h = planBanner() + h;   /* v99: ✂️ で決めた「最初の5分」をその日に出す */
   if(view==="done" || view==="focusDone" || (view==="home" && !curId)) h = scPendCard(view) + h;   /* v102: 🕞 の記録がまだなら上に出す */
-  if(view==="home" || view==="run") h = scStopCard() + ybCard() + scWaitCard() + relaxBanner() + olCard() + h;   /* v141: 🌙 ひと区切りしたら を先頭に */   /* v106: ⏳ 15分・🛋 ゆるめる・🌅 今日の見通し */
+  if(view==="home" || view==="run") h = nsCard() + scStopCard() + ybCard() + scWaitCard() + relaxBanner() + olCard() + h;   /* v145: ▶ 次の場面と 🕞 をいちばん上に */   /* v141: 🌙 ひと区切りしたら を先頭に */   /* v106: ⏳ 15分・🛋 ゆるめる・🌅 今日の見通し */
   if(view==="home" || view==="run"){   /* v100: 午前のうちに（朝の仕事準備の実行中にも出す）今日の一覧を取り込んでいなければ1行だけ出す（✂️・🎯 で使う） */
     var _f = (typeof lnFresh==="function") ? lnFresh() : null;
     if(_f && _f.stale && new Date().getHours() < 12 && ((HOME_SIMPLE && view==="home") || (RUN_SIMPLE && view==="run"))) h = '<p style="margin:0 0 8px"><button class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" onclick="ftFromClip()">📋 取り込む</button></p>' + h;
@@ -4934,19 +5003,20 @@ function homeTop(){
   if(k === "sleep") return '<button class="setb" style="border-color:#7aa0c4;background:#161c24" onclick="sleepStart()">🛌 就寝</button>';
   return "";
 }
+var homeContOpen = false;   /* v144 */
 function viewHome(){
   var h = HOME_SIMPLE ? '' : '<h1>切り替えルーティン</h1>'
     + '<p class="sub">押した瞬間が合図です。タイマーの中でやり切れたら完了。<br>途中から始めても、飛ばしても構いません。</p>';
   /* v22 (2026-09-05 ご依頼): 途中で閉じた（＝iOSにタブを捨てられた）回の戻り口。
      勝手に再開しない。押したときだけ続きに戻る。離れていた時間は数えない。 */
-  var pr = pendingRun();
+  var pr = pendingRun(), ch = '', cn = 0;   /* v144: 3種類の続きを ch に集め、ホームには「▶ 続き（n件）」1つだけ出す */
   if(pr){
     var ps = setOf(pr.id), pd = pendDone(pr), pn = ps ? ps.steps.length : 0;
-    h += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="resumeRun()">▶ 途中のセットがあります（'
+    cn++; ch += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="resumeRun()">▶ 途中のセットがあります（'
        + esc(ps ? ps.icon+" "+ps.name : pr.id)+'）'
        + '<small>'+pd+' / '+pn+' 項目まで済み ・ そこまでの実施 '+durLabel(Math.max(0, pr.elapsed||0))
        + '（'+hhmm(pr.at)+' で中断）<br>タップすると<b>続きから</b>再開します。離れていた時間は数えません。</small></button>';
-    h += '<button class="btn ghost" onclick="finishPending()">ここまでを記録して終える</button>';
+    ch += '<button class="btn ghost" onclick="finishPending()">ここまでを記録して終える</button>';
   }
   /* v43: 自分で中断したセット（最大3つ）。押したときだけ続きに戻る。 */
   if(!curId){
@@ -4954,14 +5024,14 @@ function viewHome(){
       var ps = setOf(r.id); if(!ps) return;
       var pd = pendDone(r), pn = ps.steps.length, ex = parkExpired(r);
       if(ex){
-        h += '<button class="setb" style="border-color:#6a6a6a;background:#1c1c1c" onclick="parkFinish('+i+')">⏸ 中断したままのセット（'+esc(ps.icon+" "+ps.name)+'）'
+        cn++; ch += '<button class="setb" style="border-color:#6a6a6a;background:#1c1c1c" onclick="parkFinish('+i+')">⏸ 中断したままのセット（'+esc(ps.icon+" "+ps.name)+'）'
            + '<small>'+pd+' / '+pn+' 項目まで済み ・ '+hhmm(r.at)+' に中断<br>時間が経ったので続きには戻れません。タップすると<b>ここまでを記録して閉じます</b>。</small></button>';
       }else{
-        h += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="parkResume('+i+')">⏸ 中断中：'+esc(ps.icon+" "+ps.name)
+        cn++; ch += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="parkResume('+i+')">⏸ 中断中：'+esc(ps.icon+" "+ps.name)
            + '<small>'+pd+' / '+pn+' 項目まで済み ・ そこまでの実施 '+durLabel(Math.max(0, r.elapsed||0))+'（'+hhmm(r.at)+' に中断）'
            + '<br>タップすると<b>続きから</b>再開します。離れていた時間は数えません。</small></button>';
-        h += '<button class="btn link" style="padding:7px" onclick="parkFinish('+i+')">ここまでを記録して閉じる</button>';
-        h += mealLinks();   /* v66: 中断中＝時計が止まっているので、ここから離れても実績は汚れない */
+        ch += '<button class="btn link" style="padding:7px" onclick="parkFinish('+i+')">ここまでを記録して閉じる</button>';
+        ch += mealLinks();   /* v66: 中断中＝時計が止まっているので、ここから離れても実績は汚れない */
       }
     });
   }
@@ -4970,11 +5040,18 @@ function viewHome(){
      押さないかぎり戻らない。「戻らずに閉じる」で消せる（消しても記録は消えない）。 */
   var bkS = (!curId && !pr) ? detourSet() : null;
   if(bkS){
-    h += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="detourBack()">▶ 続きに戻る（'
+    cn++; ch += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="detourBack()">▶ 続きに戻る（'
        + esc(bkS.icon)+' '+esc(bkS.name)+'）'
        + '<small>🛟 の前にやっていたセットです。済んだ項目とかかった時間は残っています。<br>離れていた時間は数えません。</small></button>';
-    h += '<button class="btn link" style="padding:7px" onclick="detourDrop()">戻らずに閉じる</button>';
+    ch += '<button class="btn link" style="padding:7px" onclick="detourDrop()">戻らずに閉じる</button>';
   }
+  /* v144（指示_2026-12-01_2 の2・見回り代行）: ▶ 途中のセット／⏸ 中断中／▶ 続きに戻る（🛟 の前）を1つの「▶ 続き（n件）」にまとめた。
+     押すと一覧が開き、中身はこれまでと同じボタン（押したときだけ続きから・離れた時間は数えない・記録して閉じる）。 */
+  if(cn){
+    h += '<button class="setb" style="border-color:#c4a06a;background:#211e18" onclick="homeContOpen=!homeContOpen;render()">▶ 続き（'+cn+'件）'
+       + '<small>'+(homeContOpen ? 'タップで閉じる' : '途中のセット・中断中のセットから選びます')+'</small></button>';
+    if(homeContOpen) h += '<div style="margin:0 0 8px 10px;padding-left:8px;border-left:2px solid #c4a06a">'+ch+'</div>';
+  }else homeContOpen = false;
   /* v7: 集中が続いたままホームへ戻ってきたとき（呼吸のあと等）の戻り口 */
   if(fStart && !fDone){
     h += '<button class="setb" style="border-color:#e0a86a;background:#211d18" onclick="focusBack()">▶ 集中に戻る（'+SLOTN[fSlotNow()]+'）'
@@ -5001,7 +5078,7 @@ function viewHome(){
     if(!HOME_SIMPLE) h += '<div class="sec">いま来たとき</div>';
     if(openMsg && Date.now()-openMsgAt < 120000) h += '<p style="color:#e8c99a;font-size:13px;line-height:1.7;margin:0 0 6px">'+esc(openMsg)+'</p>';   /* v77 */
     h += '<div class="emgrid">'
-       + '<button class="setb" style="border-color:#c49a6a;background:#211b14" onclick="scGo(\'home\')">🕞 セルフコンディション</button>'   /* v97 */
+       + (curId ? '<button class="setb" style="border-color:#c49a6a;background:#211b14" onclick="scGo(\'home\')">🕞 セルフコンディション</button>' : '')   /* v97（v145: ふだんはいちばん上の「🕞 気持ちがゆらいだら」） */
        + (_bz ? '<button class="setb" style="border-color:#8fa86a;background:#181d14" onclick="breatherGo()">🍵 ひと息</button>' : '')
        /* v69（2026-10-21 ご指定「食事記録と予約の機能は、ひと息と同じ画面に出してください。
           中断した時にしかでないは使いづらい」）: 🍰 と 🍽️ を 🌊・🍵 と同じ並びに置く。
@@ -5180,6 +5257,7 @@ function viewPrefs(){ return '<button class="btn link" style="padding:6px" oncli
 function prefsBody(){
   var h = '';
   h += '<div class="sec">設定</div>';
+  h += nsPrefsHtml();   /* v145 */
   /* v67: 🎵 音楽を聞いている。離席中の音（new Audio）がSpotifyを止めるため、
      セットに依らず1つのスイッチで止められるようにした。設定のいちばん上に置く。 */
   h += '<div class="card"><div class="toggle"><b>🎵 いま音楽を聞いている</b>'
@@ -5589,8 +5667,9 @@ function viewRun(){
        hList … セットの流れ（済んだものは既定で畳む）
        h     … それ以外（離席中・⏸・スキップ・メモ・終わり方 など）
      ★組み立ては最後の return で hTop → hList → h の順。 */
+  var _co = !!s.checkOnly;   /* v145: 順番だけのチェック（時計を出さない） */
   var hTop = '<div class="runtop"><div class="runttl">'+esc(s.icon)+' '+esc(s.name)+modeMark()
-           + (curStep<st.length ? '　・　'+etaLabel()+'に終わる' : '')+'</div>';
+           + ((curStep<st.length && !_co) ? '　・　'+etaLabel()+'に終わる' : '')+'</div>';
   var hList = '';
   var h = (s.note ? '<p class="sub">'+esc(s.note)+'</p>' : '');   /* v38 */
   /* v34: 畳んでいる回は、いちばん上でそう言い切る。基準が変わっていることを
@@ -5611,6 +5690,11 @@ function viewRun(){
   h += snBox(st);            /* v37: 後回しにしている項目があるときだけ出る */
   h += awayBackBox(s, st);   /* v35: 1分以上離れて戻ってきたときだけ出る */
   hTop += '<div class="card">';
+  if(_co){   /* v145: 項目の文だけ大きく。残り時間・バーは出さない。🤐 の項目には「言わずに待つ」 */
+    hTop += '<div class="bigsub" style="margin-bottom:2px">'+(curStep<st.length ? (curStep+1)+' / '+st.length : 'ぜんぶ終わりました')+'</div>';
+    if(curStep<st.length) hTop += '<div style="font-size:20px;line-height:1.5;margin:6px 0">'+esc(String(cur?cur.text:"").replace(/\s*🤐\s*$/,""))+'</div>';
+    hTop += zwHtml(curStep<st.length ? cur : null);
+  }else{
   hTop += '<div class="bigsub" style="margin-bottom:2px">'+(curStep<st.length ? (curStep+1)+' / '+st.length+'　'+esc(cur?cur.text:"") : 'ぜんぶ終わりました')+'</div>';
   hTop += '<div class="big'+((sl<0||tapPausedNow())?' over':'')+'">'+mmss(sl)+'</div>';   /* v78: 一時停止中も色を変える（自動セットと同じ） */
   /* ★v49（2026-09-23 ご記入A「終了時刻目安が閉じられている」）: 終了時刻は
@@ -5626,10 +5710,11 @@ function viewRun(){
      + ((curStep<st.length && !RUN_SIMPLE) ? '　・　全体は <b style="color:#e0a86a">'+etaLabel()+'</b> ごろ終わり' : '')   /* v131: 終わる時刻は1行目にあるので重ねない */
      + '</div>';
   hTop += '<div class="bar"><i style="width:'+spct+'%"></i></div>';
+  }   /* v145 */
   hTop += '</div>';
   /* v70: 使った時間の注記は固定ブロックの外へ（固定する分だけ上を低くする）。
      消していない＝一覧のすぐ上に出る。 */
-  h += '<p class="note" style="text-align:center;margin-top:0">この項目に使った時間 <b>'+mmss(stepUsed())+'</b>'
+  if(!_co) h += '<p class="note" style="text-align:center;margin-top:0">この項目に使った時間 <b>'+mmss(stepUsed())+'</b>'
      + (accOf(curStep) ? '（中断前の '+mmss(accOf(curStep))+' を含む）' : '')
      + (stepExtra[curStep] ? '（延長 +'+durLabel(stepExtra[curStep])+'）' : '')
      + '<br>ルーティン全体： 経過 '+mmss(elapsed())+' ／ 目安 '+durLabel(lim)+'</p>';
@@ -5648,8 +5733,8 @@ function viewRun(){
          上のかたまりは ✓ と「↷ スキップ・⏸ 一時停止・⋯」の1行だけ。−1分・＋1分・＋5分は ⋯ の中（消していない）。 */
       hTop += '<div class="row" style="margin-top:7px">'
          + '<button class="btn ghost" style="margin-top:0" onclick="skipStep()">↷ スキップ</button>'
-         + ((joyOn() || blOn()) ? '' : '<button class="btn ghost" style="margin-top:0'+(tapPausedNow()?';background:#3a3020;color:#e8c99a':'')+'" onclick="tapPauseToggle()">'+(tapPausedNow()?'▶ 再開する':'⏸ 一時停止')+'</button>')
-         + '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:0 14px'+(runMore?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="runMore=!runMore;render()">⋯</button>'
+         + ((joyOn() || blOn() || _co) ? '' : '<button class="btn ghost" style="margin-top:0'+(tapPausedNow()?';background:#3a3020;color:#e8c99a':'')+'" onclick="tapPauseToggle()">'+(tapPausedNow()?'▶ 再開する':'⏸ 一時停止')+'</button>')
+         + (_co ? '' : '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:0 14px'+(runMore?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="runMore=!runMore;render()">⋯</button>')
          + '</div>';
       if(runMore) hTop += '<div class="row" style="margin-top:7px">'
          + '<button class="btn ghost" style="margin-top:0" onclick="extendStep(-60)">−1分</button>'
@@ -5673,7 +5758,7 @@ function viewRun(){
     hTop += emUI(RUN_SIMPLE);   /* v131: 小さい1列＋📥 タスク */ /* v70: 🌊 見たい・🌊 食べたい・🍵 ひと息・🍰 予約・🍽️ 記録 を上に固定 */
     /* v35（2026-09-10 ご依頼 ＝ 指示_2026-09-10 R4）: 離席中に鳴るものを
        ここに1か所へまとめた。v32の「残り30秒で鳴るタイマー」もこの中に畳んである。 */
-    h += awayBlock(s);
+    if(!_co) h += awayBlock(s);   /* v145: 順番だけのセットは離席中の音を仕掛けない */
     h += guideTapNote();   /* v79 */
     /* v37（2026-09-11 ご依頼）: ⏸ あとで戻る。**スキップの上**に置く。
        「いまはできない」ときに最初に目に入るのがスキップだと、あとでやる
@@ -5896,6 +5981,7 @@ function viewRun(){
   if(curStep >= st.length) h += blUI();   /* v45: 全項目を終えたあとは上のブロックが出ないので、ここに出す */
   h += parkBtn();   /* v43 */
   h += '<button class="btn link" onclick="leaveRun()">'+(autoBack() ? 'やめて、さっきの続きに戻る' : 'やめて最初に戻る')+'</button>';
+  if(_co) hList = hList.replace(/<em>[\s\S]*?<\/em>/g, '');   /* v145: 順番だけのセットは一覧にも目安・時刻を出さない */
   return hTop + '</div>' + hList + h;
 }
 /* v25: 実行中に出る「🧸 イライラした」。押すと寄り道して、終わったらここへ戻る。
@@ -8816,11 +8902,10 @@ function fOrgHtml(){
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px">'
        + DEST.filter(function(p){ return p[0] !== "commute" || canCommute(x); }).map(function(p){ return b(p[1].replace(/（.*$/, p[0] === "am" ? "" : ""), DK[p[0]]); }).join('')
        + '</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'
-       + b('🏷 タグ', 'tag') + b('🔗 親', 'parent') + b('🌐 環境', 'env') + (x.parent ? b('🔸 仮の日に', 'kari') : '') + b('✏️ 名前', 'rename') + (FOCUS_MEMO_BTN ? b('📝 メモ', 'memo') : '')
+       + b('🌐 環境', 'env') + (x.parent ? b('🔸 仮の日に', 'kari') : '') + b('✏️ 名前', 'rename') + (FOCUS_MEMO_BTN ? b('📝 メモ', 'memo') : '')
        + '</div>';
-    /* v126: 親を決めたあと／親のタスクのとき、最初の子をボタン1つで */
-    if(x.parent) h += fKidBtnHtml(x.parent);
-    if(fKidsOf(x) > 0 || /📦/.test(x.t)) h += fKidBtnHtml(x.t);
+    /* v144（指示_2026-12-01_2 の1・見回り代行）: 親子・PJ/タグを決めるのは HOME BASE の 🗂 整理に寄せ、ここからは 🏷 タグ・🔗 親・＋ 最初の子（parent・tag）の入口を外した。
+       fOrgTag／fOrgParent／fKidBtnHtml と op の書き出しは残す（古い op を読む Task Sorter 側も触らない）。 */
   }
   return h + '<button class="btn link" onclick="fOrg=null;fOrgTgt=null;render()">閉じる</button></div>';
 }
@@ -10276,15 +10361,16 @@ function fbInit(){
    ★状態を押した時点で記録を作る（v29 の教訓：あとで作ると途中でやめた回が消える）。 */
 var SC_STATES = ["😰 焦り","🌫 不安","💢 イライラ","🫠 疲れて何も考えたくない","🎈 緊張が切れた（ひと山越えた）","✏️ その他"];
 var SC_HINTS  = ["決めることが多い","終わりが見えない","人とのやりとりが重い","寝不足","ひと山越えた直後","明日が重い"];
-var scCur = null, scStep = "state", scPrefill = "";
+var scCur = null, scStep = "state", scPrefill = "", scQuick = false;
 function scDayStart(t){ var d = new Date(t); d.setHours(0,0,0,0); return d.getTime(); }
 function scWaveNo(){
   var d0 = scDayStart(Date.now());
   return DB.sc.filter(function(x){ return x && x.t >= d0; }).length;
 }
 function scGo(from){
-  scCur = { t:0, urge:null, hun:null, st:"", cause:"", next:"", dig:"", mark:"", wave:0, from:from||"" };
-  scStep = "urge"; view = "sc"; render();   /* v98: まず衝動の強さを観察する（ご指示 2026-11-20 11:14） */
+  scCur = { t:0, urge:null, hun:null, st:"", cause:"", next:"", dig:"", mark:"", wave:0, from:from||"", v5:1 };
+  scQuick = false; scWaitMore = false;
+  scStep = "st1"; view = "sc"; render();   /* v145: 最初は「いまの状態＋原因の一言」（気持ちのゆらぎで押す入口）。食べたい気持ちは次の画面で聞く */
 }
 function scVal(id){ var el = document.getElementById(id); return el ? String(el.value||"") : null; }
 function scKeep(){
@@ -10311,7 +10397,7 @@ function scPickHun(n){ scEnsure(); scCur.hun = n; save(); scRoute(); }
 function scRoute(){
   var c = scCur;
   if(!c || c.urge==null || c.hun==null){ scStep = "urge"; render(); return; }
-  if(c.urge === 0) scStep = "state";
+  if(c.urge === 0) scStep = c.v5 ? "next" : "state";   /* v145 */
   else if(c.hun >= c.urge) scStep = "hungry";
   else scStep = "feel";
   render();
@@ -10337,6 +10423,8 @@ function scHint(i){
   var el = document.getElementById("sc_cause"); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){} }
 }
 function scTo(step){ scKeep(); save(); scStep = step; render(); }
+function scSt1Next(){ scKeep(); scEnsure(); save(); scStep = "eatq"; render(); }   /* v145: 次へを押した時点で記録を作る */
+function scQuickSend(){ scKeep(); scEnsure(); var r = scRt(); if(!r.all) r.all = "memo"; r.mode = "all"; save(); scStep = "send"; render(); }   /* v145: ✍️ とりあえず書く → 📤（既定は 💭 メモ） */
 function scClose(){ scKeep(); if(scCur && scCur.t && !scCur.next) scCur.next = "閉じた"; save(); scCur = null; scStep = "state"; view = curId ? "run" : "home";
   if(runScPaused && curId && tapPausedNow()){ runScPaused = false; tapPauseToggle(); return; }   /* v132: 実行中から来たときは再開して戻る */
   runScPaused = false; render(); }
@@ -10375,19 +10463,44 @@ function viewSc(){
   var h = '<h1>🕞 セルフコンディション</h1>';
   var hd = function(t){ return '<p style="margin:14px 0 6px;font-weight:600;line-height:1.5">'+t+'</p>'; };
   var sub = function(t){ return '<p style="margin:0 0 8px;color:#8ea3b8;font-size:12.5px;line-height:1.75">'+t+'</p>'; };
-  if(scStep === "urge"){
+  if(scStep === "st1"){   /* v145: ① いまの状態＋原因の一言＋✍️ とりあえず書く */
+    h += hd('いま、どんな状態？（1つ・押さなくても進めます）');
+    h += '<div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 8px">'
+       + SC_STATES.map(function(x, i){ var on = (c.st === x); return '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:6px 10px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="scSetState('+i+')">'+esc(x)+'</button>'; }).join('')
+       + '</div>';
+    h += hd('何がそうさせていそう？（一言・空でOK）');
+    h += '<div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 8px">'
+       + SC_HINTS.map(function(w, i){ return '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:6px 10px" onclick="scHint('+i+')">'+esc(w)+'</button>'; }).join('')
+       + '</div>';
+    h += '<textarea class="inp" id="sc_cause" rows="2" style="width:100%" placeholder="例：明日使う資料がまだ">'+esc(c.cause)+'</textarea>';
+    if(!scQuick) h += '<button class="btn link" style="padding:4px 0 8px;width:auto;display:block;font-size:13px;color:#e8c99a" onclick="scKeep();scQuick=true;render()">✍️ とりあえず書く（→ 💭 メモ）</button>';
+    else {
+      h += '<p style="margin:8px 0 4px;font-size:13px;color:#e8c99a">✍️ とりあえず書く（1行に1つ・順番も気にしない）</p>';
+      h += '<textarea class="inp" id="sc_dig" rows="5" style="width:100%" placeholder="・気になっていること\n・頭に残っていること">'+esc(c.dig)+'</textarea>';
+      h += '<button class="btn ghost" onclick="scQuickSend()">📤 送る・残す（既定は 💭 メモ）</button>';
+    }
+    h += '<button class="btn" style="margin-top:8px" onclick="scSt1Next()">次へ</button>';
+    h += '<button class="btn link" style="padding:8px 4px;font-size:12.5px;color:#e0a0a0" onclick="scMidGo(0)">🍽 もう食べている（ここでやめたい）</button>';   /* v145: v142 の入口をここへ */
+  }else if(scStep === "eatq"){   /* v145: ② 食べたい気持ちはある？ */
+    h += sub('いま：'+esc(c.st || '（状態なし）')+(c.cause ? '　／　原因：'+esc(c.cause) : ''));
+    h += hd('食べたい気持ちはある？');
+    h += '<button class="setb" style="margin-bottom:8px" onclick="scTo(\'next\')">ない → 次の1つへ</button>';
+    h += '<button class="setb" style="margin-bottom:8px;border-color:#c49a6a" onclick="scTo(\'urge\')">ある → 数字を2つ<small>食べたい衝動と、おなかの空き具合</small></button>';
+    h += '<button class="btn link" style="padding:7px" onclick="scTo(\'st1\')">← 状態に戻る</button>';
+  }else if(scStep === "urge"){
     var _grid = function(fn, cur){
       var g = '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:0 0 8px">';
       for(var u=0; u<=10; u++){ var on = (cur === u); g += '<button class="btn ghost" style="margin-top:0;padding:11px 0;font-size:17px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="'+fn+'('+u+')">'+u+'</button>'; }
       return g + '</div>';
     };
-    h += '<button class="setb" style="margin-bottom:10px;border-color:#c46a6a;background:#241414" onclick="scMidGo(0)">🍽 もう食べている（ここでやめたい）<small>数字は飛ばします。やることを1つだけ出します</small></button>';   /* v142 */
+    if(!c.v5) h += '<button class="setb" style="margin-bottom:10px;border-color:#c46a6a;background:#241414" onclick="scMidGo(0)">🍽 もう食べている（ここでやめたい）<small>数字は飛ばします。やることを1つだけ出します</small></button>';   /* v142（v145 では最初の画面へ移した） */
     h += sub('当てるものではありません。いまの感じを眺めて、近い数字を1つずつ。0＝ない／5＝はっきりある／10＝いちばん強い。');
     h += hd('⓪ 食べたい衝動は、いまどのくらい？');
     h += _grid("scPickUrge", c.urge);
     h += hd("⓪' おなかは、どのくらい空いている？");
     h += _grid("scPickHun", c.hun);
     h += sub('2つ選ぶと次へ進みます。おなかの方が強ければ「記録して食べる」、気持ちの方が強ければ「⏳ 15分あとにする」へ。');
+    if(c.v5) h += '<button class="btn link" style="padding:7px" onclick="scTo(\'eatq\')">← 食べたい気持ちの質問に戻る</button>';   /* v145 */
   }else if(scStep === "hungry"){
     h += sub('食べたい衝動 '+c.urge+'　・　空腹 '+c.hun);
     h += hd('🍽 おなかが空いている側です');
@@ -10397,6 +10510,8 @@ function viewSc(){
     h += '<button class="btn link" style="padding:7px" onclick="scTo(\'urge\')">← 数字に戻る</button>';
   }else if(scStep === "feel"){
     h += sub('食べたい衝動 '+c.urge+'　・　空腹 '+c.hun+'　・　気持ちの方が強いようです'+(c.wave ? '　・　今日 '+c.wave+' 回目' : ''));
+    if(c.v5) h += sub('いま：'+esc(c.st || '（状態なし）')+(c.cause ? '　／　原因：'+esc(c.cause) : ''));   /* v145: 状態と原因は最初の画面で聞いた */
+    else {
     h += hd('いま、どんな状態？（押さなくても進めます）');
     h += '<div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 8px">'
        + SC_STATES.map(function(x, i){ var on = (c.st === x); return '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:6px 10px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="scSetState('+i+')">'+esc(x)+'</button>'; }).join('')
@@ -10406,6 +10521,7 @@ function viewSc(){
        + SC_HINTS.map(function(w, i){ return '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:6px 10px" onclick="scHint('+i+')">'+esc(w)+'</button>'; }).join('')
        + '</div>';
     h += '<textarea class="inp" id="sc_cause" rows="2" style="width:100%" placeholder="例：寝かしつけ前で気が張っている">'+esc(c.cause)+'</textarea>';
+    }
     h += '<button class="btn" style="padding:16px;font-size:16px" onclick="scTo(\'wait\')">⏳ 15分あとにする<br><span style="font-size:12px;opacity:.85">食べてもいい。ただし15分後に</span></button>';
     h += '<button class="btn ghost" onclick="scTo(\'next\')">15分は待たずに「次の1つ」だけ選ぶ</button>';
     h += scAteLink(c, 'それでも今すぐ食べる（先に Meal Log で記録）', false);
@@ -10416,15 +10532,7 @@ function viewSc(){
     /* v128（指示_2026-11-26_2 お願い1）: 場面ごとに3つ＋「そのまま待つ」だけ。残りは「⋯ ほか」の中（1つも消していない）。
        仕事中＝平日 9:00〜18:00（🍵・🚶・✂️）／家・夜＝それ以外と休日（🎧・🛋〈夕食後〜20:30 は 🌙 夕食のあと〉・🍵）。
        合わない日（在宅など）は上の1行で切り替え（その日だけ）。🌬️ は 🍵 の中身と重なるので「ほか」へ。 */
-    var _scn = scScene(), _bt = scWaitBtns(c), _main = (_scn === "work") ? ["rest","move","ln"] : ["out","relax","rest"];
-    h += '<button class="btn link" style="padding:4px;font-size:12px;margin:-4px 0 6px" onclick="scSceneFlip()">いま：'+(_scn==="work" ? '💼 仕事中' : '🏠 家・夜')+'　（'+(_scn==="work" ? '🏠 家' : '💼 仕事中')+'に切り替える）</button>';
-    _main.forEach(function(k){ if(_bt[k]) h += _bt[k]; });
-    h += '<button class="btn ghost" onclick="scWaitStart(\'none\')">そのまま待つ（ホームへ）</button>';
-    var _more = ["out","relax","rest","move","ln","breath","focus","dig"].filter(function(k){ return _main.indexOf(k) < 0 && _bt[k]; });
-    if(_more.length){
-      if(!scWaitMore) h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=true;render()">⋯ ほか（'+_more.length+'）</button>';
-      else { h += '<div style="margin-top:6px;opacity:.9">'; _more.forEach(function(k){ h += _bt[k]; }); h += '</div><button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=false;render()">畳む</button>'; }
-    }
+    h += optBtns("wait", c);   /* v145: ③・🌙 と同じ1つの一覧（上に3つ＋そのまま待つ・残りは ⋯ ほか）。v128 の scWaitBtns は残置 */
     h += '<button class="btn link" style="padding:7px" onclick="scTo(\'urge\')">← 数字に戻る</button>';
   }else if(scStep === "state"){
     h += sub((c.urge!=null ? '食べたい衝動：'+c.urge+'　・　' : '')+(c.hun!=null ? '空腹：'+c.hun+'　・　' : '')+'点数はつけません。');
@@ -10446,6 +10554,8 @@ function viewSc(){
   }else if(scStep === "next"){
     h += sub('いま：'+esc(c.st)+(c.cause ? '<br>原因：'+esc(c.cause) : ''));
     h += hd('③ 次の1つ');
+    if(c.v5) h += optBtns("next", c);   /* v145: ⏳・🌙 と同じ1つの一覧 */
+    else {
     var _ln = '<button class="setb" style="margin-bottom:8px;border-color:#c49a6a" onclick="lnGo()">✂️ 今日の線を引く<small>今日やり切るものを'+lnCap()+'つまで → 残りは「いつ・最初の5分」を決めて渡す'+(new Date().getDay()===5?'（金曜：月曜の最初の5分も）':'')+'</small></button>';
     if(new Date().getHours() >= 15) h += _ln;   /* v99: 15時からはいちばん上 */
     if(setOf("breath478")) h += '<button class="setb" style="margin-bottom:8px" onclick="scNext(\'breath\')">🌬️ 呼吸法<small>一覧から選んで、音と声で進みます</small></button>';
@@ -10454,8 +10564,9 @@ function viewSc(){
     h += '<button class="setb" style="margin-bottom:8px" onclick="scNext(\'focus\')">🎯 集中ブロック<small>'+(c.cause ? '題名に「'+esc(scFirstLine(c.cause))+'」を入れて始めます' : 'その都度決める形で始めます')+'</small></button>';
     if(new Date().getHours() < 15) h += _ln;
     h += '<button class="setb" style="margin-bottom:8px" onclick="scNext(\'dig\')">✍️ 深掘り<small>頭の中を全部書き出す → いちばん重いものに印</small></button>';
+    }
     h += scCloseLink('🕞 記録して閉じる（Obsidian へ）');   /* v102 */
-    h += '<button class="btn link" style="padding:7px" onclick="scTo(\'cause\')">← 原因に戻る</button>';
+    h += '<button class="btn link" style="padding:7px" onclick="scTo(\''+(c.v5 ? (c.urge!=null ? 'feel' : 'eatq') : 'cause')+'\')">← '+(c.v5 ? '戻る' : '原因に戻る')+'</button>';
   }else if(scStep === "dig"){
     h += sub('いま：'+esc(c.st)+(c.cause ? '　／　原因：'+esc(c.cause) : ''));
     h += hd('✍️ 気になっていることを、思いつくまま（1行に1つ）');
@@ -11526,7 +11637,6 @@ function viewScStop(h){
     h += sub('どちらでも記録が1行残るだけです。量も回数も責めません。');
   }else{
     h += hd('🛑 やめられました。次の1つ（なくてOK）');
-    h += sub('合言葉は「ほっとしたら、まずお茶」。');
     if(breatherSet()) h += '<button class="setb" style="margin-bottom:8px" onclick="scMidNext(\'rest\')">🍵 ひと息<small>約7分。温かい飲みものから</small></button>';
     var rs = relaxSet();
     if(scn !== "work" && rs) h += '<button class="setb" style="margin-bottom:8px;border-color:#8a7ac4" onclick="scMidNext(\'relax\')">'+(rs.icon==="🛋" ? '' : '🛋 ')+esc(rs.icon+" "+rs.name)+'<small>'+(rxEveNow() ? '🪥 で口を「終わり」にする' : 'ゆるめるセットへ')+'</small></button>';
@@ -11557,7 +11667,7 @@ function scWaitStart(k){
   scWaitMore = false;
   scKeep(); scEnsure();
   var x = scCur, now = Date.now();
-  var LB = { relax:"🛋 "+(relaxSet() ? relaxSet().name : "ゆるめるセット"), out:"🎧 YouTube を音声で", rest:"🍵 ひと息", breath:"🌬️ 呼吸法", move:"🚶 場所を変える", ln:"✂️ 今日の線を引く", focus:"🎯 集中ブロック", dig:"✍️ 深掘り", none:"そのまま待つ" };
+  var LB = { relax:"🛋 "+(relaxSet() ? relaxSet().name : "ゆるめるセット"), out:"🎧 ぼーっと動画", rest:"🍵 ひと息", breath:"🌬️ 呼吸法", move:"🚶 場所を変える", ln:"✂️ 今日の線を引く", focus:"🎯 集中ブロック", dig:"✍️ 深掘り", none:"そのまま待つ" };
   x.wait = { t:now, end:now + SC_WAIT_MS, res:"", how:k };
   x.next = "⏳15分のあいだに: " + (LB[k] || k);
   save();
@@ -11589,11 +11699,11 @@ function scWaitCard(){
   var x = a[a.length-1], now = Date.now();
   if(now - x.wait.end > 6*3600000){ x.wait.res = "unk"; save(); return ""; }   /* 6時間たっても答えが無ければ「答えなし」で閉じる */
   var h = '<div style="border:1px solid #6a9ac4;border-radius:10px;padding:9px 10px;margin:0 0 10px;background:#141c24">';
-  if(now < x.wait.end){
+  if(now < x.wait.end && x.wait.how !== "out"){   /* v145: 🎧 から戻ってきたとき（Brave を閉じて routine が開いた）は、15分の前でも「まだ食べたい？」 */
     h += '<div style="font-size:13px;color:#9ac4e8;line-height:1.6">⏳ '+fbHm(new Date(x.wait.end))+' まで待っています（あと約'+Math.ceil((x.wait.end-now)/60000)+'分）<br><span style="font-size:12px;color:#8ea3b8">食べてもいい、ただし15分後に。</span></div>';
     h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitRes('+x.t+',\'ok\')">🙆 もう大丈夫（食べない）</button>';
   }else{
-    h += '<div style="font-size:14px;color:#9ac4e8;margin-bottom:4px">⏳ 15分たちました。まだ食べたい？</div>';
+    h += '<div style="font-size:14px;color:#9ac4e8;margin-bottom:4px">'+(now < x.wait.end ? '🎧 おかえりなさい。まだ食べたい？' : '⏳ 15分たちました。まだ食べたい？')+'</div>';
     var u = mealUri(MEAL.cmdLog);
     if(u) h += '<a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:4px" href="'+esc(u)+'" onclick="return scWaitRes('+x.t+',\'ate\',true)">🍽 食べる（先に Meal Log で記録）</a>';
     else  h += '<button class="btn" onclick="scWaitRes('+x.t+',\'ate\')">🍽 食べる（先に記録してから）</button>';
@@ -11608,7 +11718,8 @@ function olDay(){ return fbNoteName(Date.now()); }
    ⏳ 15分の 🛋 も、ホームの先頭の帯も、いまの時刻の枠に従う。 */
 function rxMin(s){ var m = String(s||"").split(":"); return (parseInt(m[0],10)||0)*60 + (parseInt(m[1],10)||0); }
 function rxNowMin(){ var d = new Date(); return d.getHours()*60 + d.getMinutes(); }
-function rxEveNow(){ var e = DB.relaxEve || {}, mm = rxNowMin(); return mm >= rxMin(e.from||"19:00") && mm < rxMin(e.to||"20:30"); }
+function rxEveNow(){ if(DB.mig145) return false;   /* v145: 夕食後〜20:30 は 🌙 夕食後（▶ 次の場面）が受け持つ */
+  var e = DB.relaxEve || {}, mm = rxNowMin(); return mm >= rxMin(e.from||"19:00") && mm < rxMin(e.to||"20:30"); }
 function relaxCfg(){ return (rxEveNow() && DB.relaxEve) ? DB.relaxEve : DB.relax; }
 function relaxSetOf(r){ var nm = (r && r.set) || ""; for(var i=0;i<DB.sets.length;i++){ if(DB.sets[i].name === nm) return DB.sets[i]; } return null; }
 function relaxSet(){ return relaxSetOf(relaxCfg()); }
@@ -11652,7 +11763,14 @@ function viewRelaxPick(){
       候補の行の最後に「▶ セットの名前」と書けば、▶ 始める でそのセットが始まる（タイマーはそのセットの設定どおり）。
    ★候補の中身はご本人が ✏️ で直す（AI は決めない）。v143 で足したのは 12/01 チャットで出た目安そのまま（ご本人「チャットの案を足す」）。 */
 function ybAddV143(){ return ["🎧 ぼーっと動画 15分", "🚶 散歩 15分", "🏃 ジョギング 15〜20分（話せる速さ・体が重ければ散歩）", "🧖 ジムのサウナ 60〜75分（サウナ・水風呂・外で休む×2〜3回）", "🛁 湯船 10分", "😴 昼寝 15〜20分（眠い日だけ）", "🥣 汁物を1品作る 15〜20分", "🧹 片づけ 5分", "📷 写真を1枚整える 10分", "📖 読書 10分", "🪑 カフェで何もしない 30分"]; }   /* function にしておく（起動時の読み込みが、この行より先に呼ぶため） */
-function ybDefOpts(){ return ["☕ 温かい飲み物から", "👜 お疲れ様の軽食", "🍲 今夜のごはんを選ぶ"].concat(ybAddV143()); }
+function ybDefOpts(){ return ybDef145(); }   /* v145: ③ 次の1つ・⏳15分・🌙 で同じ1つの一覧 */
+/* v145（仕様書_2026-12-01 夜の動線 見本3・問2「カフェは 🫖 に」）: 名前は短く、補足は押したあとの説明（optNote）へ。 */
+function ybDef145(){ return ["☕ 温かい飲み物", "👜 お疲れ様の軽食", "🍲 夕食を考える", "🎧 ぼーっと動画 15分", "🛋 ゆるめる", "🍵 ひと息 7分", "🌬️ 呼吸法", "🚶 散歩 15分", "🏃 ジョギング 15〜20分", "🧖 サウナ 60〜75分", "🛁 湯船 10分", "😴 昼寝 15〜20分", "🧹 片づけ 5分", "🫖 カフェで一人 30分", "🛍 欲しい物を調べる 15分", "🚶 場所を変える", "🎯 集中ブロック", "✂️ 今日の線を引く", "✍️ 深掘り"]; }
+function ybMig145(a){   /* 旧い初期値の行は新しい一覧に置き換え、ご本人が書き足した行だけ後ろに残す */
+  var old = {}; ybAddV143().concat(["☕ 温かい飲み物から", "👜 お疲れ様の軽食", "🍲 今夜のごはんを選ぶ"]).forEach(function(k){ old[k] = 1; });
+  var nw = ybDef145(), keep = (Array.isArray(a) ? a : []).filter(function(k){ return !old[k] && nw.indexOf(k) < 0; });
+  return nw.concat(keep);
+}
 function ybShowK(k){ return String(k||"").split("▶")[0].trim(); }
 function ybMinOf(k){ var m = /(\d+)\s*(?:[〜~～\-]\s*\d+\s*)?分/.exec(ybShowK(k)); return m ? +m[1] : 0; }
 function ybSetOf(k){
@@ -11669,7 +11787,7 @@ var YB_WIN_MIN = 90, YB_SC = "ひと区切りしたら";
 var ybSel = { t:"", k:"", d:"" }, ybShow = false, ybPickOpen = false, ybMsg = "", ybMsgAt = 0, ybHideUntil = 0;
 function ybOpts(){ return (Array.isArray(DB.ybOpts) && DB.ybOpts.length) ? DB.ybOpts : ybDefOpts(); }
 function ybDinner(){ return Array.isArray(DB.ybDinner) ? DB.ybDinner : ybDefDinner(); }
-function ybIsDinner(k){ return /今夜のごはん/.test(k||""); }
+function ybIsDinner(k){ return /今夜のごはん|夕食を考える/.test(k||""); }   /* v145: 🍲 を1つにまとめた */
 function ybToday(){   /* v143: まだ使っていない予約のうち、いまにいちばん近いもの。無ければ最後の予約（使用済み＝2回目の判定に使う） */
   var A = ybList(), n = ybNowMin(), best = null, bd = 1e9;
   A.forEach(function(y){ if(y.used) return; var d = Math.abs(ybMin(y.t) - n); if(d < bd){ bd = d; best = y; } });
@@ -11705,7 +11823,7 @@ function ybSaveSel(){
 function ybPickHtml(inOl){
   var t = ybSel.t || ybLastT(), h = '';
   h += '<div style="margin:8px 0 4px;color:#e8c99a;font-size:14px">🌙 ひと区切りしたら <input type="time" value="'+esc(t)+'" onchange="ybSelTime(this.value)" style="margin-left:6px;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:6px;padding:3px 6px;font-size:14px"></div>';
-  h += '<div style="font-size:12px;color:#8ea3b8;margin-bottom:6px">退勤・帰りの移動・帰宅後・空いた時間など、ひと区切りする時刻。1日にいくつでも入れられます。無い日は押さずに進めて大丈夫です。19時台のワンオペの夜は画面を使わないので、その時刻には入れないでください。</div>';
+  h += '<div style="font-size:12px;color:#8ea3b8;margin-bottom:6px">退勤・帰りの移動・帰宅後・空いた時間など、ひと区切りする時刻。1日にいくつでも入れられます。無い日は押さずに進めて大丈夫です。夜の場面（🏠 帰宅〜夕食・🌙 夕食後・💻 寝たあと）は、ホームの ▶ 次の場面 から出ます。</div>';
   ybQ.forEach(function(q, i){ h += '<div style="font-size:13px;margin:0 0 5px;color:#e8c99a">🌙 '+esc(q.t)+' '+esc(ybLabel(q))+' <button class="btn link" style="display:inline;width:auto;padding:0 6px;font-size:12px" onclick="ybDelQ('+i+')">✕</button></div>'; });   /* v143 */
   ybOpts().forEach(function(k){ var on = ybSel.k === k;
     h += '<button class="btn ghost" style="display:inline-block;width:auto;margin:0 6px 6px 0;text-align:left;padding:6px 9px;font-size:13px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="ybSelKey(\''+esc(k).replace(/'/g,"\\'")+'\')">'+(on?'● ':'')+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+'</button>';
@@ -11731,6 +11849,7 @@ function ybNote(k, d){
   if(/^☕/.test(k)) return "家ならお湯をわかす／外なら水筒か、温かい飲み物を買う。食べるかは、飲んでから決める。";
   if(/^👜/.test(k)) return "朝に取っておいた分（おにぎり・プロテインスープなど）を食べる。夕食の1回目なので、Meal Log では 🌙 夕食 で記録。";
   if(ybIsDinner(k)) return d ? "今夜は「"+d+"」。それまでは、ほかを買わずに待つ。" : "今夜のごはんを1つ決めて、それまでは、ほかを買わずに待つ。";
+  var _on = optNote(k); if(_on) return _on;   /* v145 */
   var m = ybMinOf(k), s = ybSetOf(k);   /* v143 */
   if(s) return "セット「"+(s.name||"")+"」を始めます（タイマーはセットの設定どおり）。";
   if(m) return "目安は"+m+"分。▶ 始める で iPhone のタイマーに"+m+"分を渡します。";
@@ -11743,6 +11862,7 @@ function ybStart(second){
   if(!second && y){ y.used = now; k = y.k; }
   else { var day = olDay(); if(!DB.outlook[day]) DB.outlook[day] = { t:now, keys:[], ybOnly:true }; var o = DB.outlook[day]; o.ybMore = (o.ybMore||[]); o.ybMore.push(now); k = ybOpts()[0]; }
   save(); ybShow = false; ybCur = null;
+  if(optAct(k) && !ybIsDinner(k)){ optRun(k); return; }   /* v145: 🍵・🌬️・🚶・🎯・✂️・✍️・🛋・🎧 はその機能へ */
   var s = ybSetOf(k), m = ybMinOf(k);   /* v143: セットにつないだ候補はそのセットを始める／目安の分は iPhone のタイマーへ */
   if(s){ ybMsg = "▶ セット「"+(s.name||"")+"」を始めました。"; ybMsgAt = now; scRunSet(s.id); return; }
   ybMsg = "✅ 始めました。考えなくて大丈夫、朝の自分が決めてあります。" + (m ? "（iPhone のタイマー "+m+"分）" : ""); ybMsgAt = now; render();
@@ -11777,7 +11897,7 @@ function ybCard(){
   L.forEach(function(q, i){ if(q.used) return; anyU = true;
     h += '<div style="border:1px solid #4a4436;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:13px;line-height:1.6">'
        + '<span style="color:#e8c99a">🌙 '+esc(q.t)+' ひと区切りしたら：</span>'+esc(ybLabel(q))
-       + '<div style="margin-top:6px"><a class="btn ghost" style="display:inline-block;width:auto;padding:5px 10px;font-size:12.5px;text-decoration:none" href="'+esc(ybAlarmUrl(q))+'">⏰ この時刻でアラームを作る</a> '
+       + '<div style="margin-top:6px"><a class="btn ghost" style="display:inline-block;width:auto;padding:5px 10px;font-size:12.5px;text-decoration:none" href="'+esc(ybAlarmUrl(q))+'">🔔 この時刻に知らせる</a> '
        + '<button class="btn link" style="display:inline-block;width:auto;padding:5px 8px;font-size:12px" onclick="ybOpenAt('+i+')">いま開く</button></div></div>';
   });
   var o = DB.outlook[olDay()], hr = new Date().getHours();
@@ -11787,13 +11907,243 @@ function ybCard(){
   }
   return h;
 }
+/* ===================== v145（2026-12-01 B.M.C. 仕様書_2026-12-01 夜の動線をまとめ直す・ご回答 問1ア／問2）=====
+   ① 1つの候補の一覧（DB.ybOpts）を、🕞 の ③ 次の1つ・⏳15分のあいだに・🌙 ひと区切りしたら の3か所で使う（直す場所は ✏️ の1か所）。
+      行の頭の絵文字・名前で動きが決まる（optAct）：🍵 ひと息／🌬️ 呼吸法／🚶 場所を変える／🎯 集中ブロック／✂️ 今日の線／✍️ 深掘り／
+      🛋 ゆるめる（ベッドタイムのセット）／🎧 ぼーっと動画（15分のタイマー）／🍲 夕食を考える（⑴ いつもの一覧 ⑵ ✨ Spark へ渡す文）。
+      それ以外は「15分」などの目安があれば iPhone のタイマーへ、「▶ セットの名前」があればそのセットへ（v143 と同じ）。
+   ② ▶ 次の場面（ホームのいちばん上）：DB.nsc.list の時間帯に入っていて今日まだやっていない場面。前の場面が済んでいれば次を出す。
+   ③ 🤐 言わずに待つ（順番だけのセットの「🤐」の項目）：3／5／10分。終わったら音1回だけ・次へは進まない。 */
+function optAct(k){
+  k = ybShowK(k);
+  if(ybIsDinner(k)) return "dinner";
+  if(/^🍵/.test(k)) return "rest";
+  if(/^🌬/.test(k)) return "breath";
+  if(/場所を変える/.test(k)) return "move";
+  if(/^🎯/.test(k)) return "focus";
+  if(/^✂/.test(k)) return "ln";
+  if(/^✍/.test(k)) return "dig";
+  if(/^🛋/.test(k)) return "relax";
+  if(/^🎧/.test(k)) return "out";
+  return "";
+}
+function optNote(k, c){
+  var a = optAct(k), x = ybShowK(k);
+  if(a === "rest") return "約7分のひと息。最後に次にやることを1つだけ決めます。";
+  if(a === "breath") return "呼吸法の一覧から選んで、音と声で進みます。";
+  if(a === "move") return "席を離れる → 着いたら焦り・不安を書き出す。";
+  if(a === "focus") return (c && c.cause) ? "題名に「"+scFirstLine(c.cause)+"」を入れて始めます。" : "原因の一言を題名にして始めます。";
+  if(a === "ln") return "今日やり切るものを決めて、残りは「いつ・最初の5分」を決めて渡す。";
+  if(a === "dig") return "頭の中を全部書き出す → いちばん重いものに印。";
+  if(a === "relax") return "湯たんぽ・温アイマスク・YouTube の音声（ゆるめるセット）。";
+  if(a === "out") return "Brave の Playlist → Zen で15分。Brave を閉じると routine が開きます（iPhone のオートメーション）。";
+  if(a === "dinner") return "⑴ いつもの一覧から選ぶ ／ ⑵ ✨ いつもと違うレシピ・アレンジ（Spark へ渡す）。";
+  if(/^☕/.test(x)) return "家ならお湯をわかす／外なら水筒か、温かい飲み物を買う。食べるかは、飲んでから決める。";
+  if(/^👜/.test(x)) return "夕食の1回目として。Meal Log では 🌙 夕食 で記録。";
+  if(/^🏃/.test(x)) return "話せる速さ。体が重ければ散歩に。";
+  if(/^🚶 散歩/.test(x)) return "体が重ければ短くてよい。";
+  if(/^🧖/.test(x)) return "サウナ・水風呂・外で休む×2〜3回。";
+  if(/^😴/.test(x)) return "眠い日だけ。";
+  if(/^🛍/.test(x)) return "調べるだけ。今日は買わない（1週間たっても欲しければ買う）。";
+  return "";
+}
+var OPT_TOP = { home:["🎧","🛋","☕"], work:["🍵","🚶 場所を変える","✂️"] };
+function optTop(scn){
+  var A = ybOpts(), out = [];
+  (OPT_TOP[scn] || []).forEach(function(p){ for(var i=0;i<A.length;i++){ if(ybShowK(A[i]).indexOf(p) === 0 && out.indexOf(i) < 0){ out.push(i); break; } } });
+  return out;
+}
+function optBtns(ctx, c){
+  var A = ybOpts(), scn = scScene(), top = optTop(scn), h = '';
+  var b = function(i){ var k = A[i], n = optNote(k, c);
+    return '<button class="setb" style="margin-bottom:8px" onclick="optGoI('+i+',\''+ctx+'\')">'+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+(n ? '<small>'+esc(n)+'</small>' : '')+'</button>'; };
+  h += '<button class="btn link" style="padding:4px;font-size:12px;margin:-4px 0 6px" onclick="scSceneFlip()">いま：'+(scn==="work" ? '💼 仕事中' : '🏠 家・夜')+'　（'+(scn==="work" ? '🏠 家' : '💼 仕事中')+'に切り替える）</button>';
+  top.forEach(function(i){ h += b(i); });
+  if(ctx === "wait") h += '<button class="btn ghost" onclick="scWaitStart(\'none\')">そのまま待つ（ホームへ）</button>';
+  var rest = []; for(var i=0;i<A.length;i++) if(top.indexOf(i) < 0) rest.push(i);
+  if(rest.length){
+    if(!scWaitMore) h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=true;render()">⋯ ほか（'+rest.length+'）</button>';
+    else { h += '<div style="margin-top:6px;opacity:.92">'; rest.forEach(function(i){ h += b(i); }); h += '</div><button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=false;render()">畳む</button>'; }
+  }
+  h += '<button class="btn link" style="padding:4px;font-size:12px" onclick="go(\'ybedit\')">✏️ 候補を直す（③・⏳・🌙 で同じ一覧）</button>';
+  return h;
+}
+function optGoI(i, ctx){ var k = ybOpts()[i]; if(k) optGo(k, ctx); }
+var WAIT_KEYS = ["relax","out","rest","move","ln","breath","focus","dig"];
+function optGo(k, ctx){
+  scWaitMore = false;
+  var a = optAct(k);
+  if(ctx === "wait"){
+    if(a && WAIT_KEYS.indexOf(a) >= 0){ scWaitStart(a); return; }
+    scKeep(); scEnsure();
+    var x = scCur, now = Date.now();
+    x.wait = { t:now, end:now + SC_WAIT_MS, res:"", how:"opt" };
+    x.next = "⏳15分のあいだに: " + ybShowK(k);
+    save(); scCur = null; scStep = "state";
+    optRun(k, true);
+    scWaitTimer("opt");
+    return;
+  }
+  /* ctx === "next"（🕞 の ③） */
+  scKeep(); scEnsure();
+  if(a === "breath" || a === "rest" || a === "move" || a === "focus" || a === "dig"){ scNext(a); return; }
+  if(a === "ln"){ lnGo(); return; }
+  scCur.next = ybShowK(k); save(); scCur = null; scStep = "state";
+  optRun(k, false);
+}
+/* 候補を1つ始める（🕞 の外＝🌙 の ▶ 始める からも呼ぶ）。noTimer＝⏳ の15分タイマーを別に渡すときは目安のタイマーを渡さない */
+function optRun(k, noTimer){
+  var a = optAct(k), s = ybSetOf(k), m = ybMinOf(k), now = Date.now();
+  if(s){ ybMsg = "▶ セット「"+(s.name||"")+"」を始めました。"; ybMsgAt = now; scRunSet(s.id); return; }
+  if(a === "breath" && setOf("breath478")){ scRunSet("breath478"); return; }
+  if(a === "rest" && breatherSet()){ view = "home"; DB.scRestNext = now; save(); breatherGo(); render(); return; }
+  if(a === "move" && setOf("moveplace")){ scRunSet("moveplace"); return; }
+  if(a === "relax"){ var rs = relaxSetOf(DB.relax); if(rs){ DB.relax.day = olDay(); save(); scRunSet(rs.id); return; } }
+  if(a === "focus"){ if(fStart && !fDone){ focusBack(); return; } scPrefill = ""; fSlot = slotAt(now); fList = []; fMemo = ""; focusBegin("ask"); return; }
+  if(a === "ln"){ scGo("opt"); lnGo(); return; }
+  if(a === "dig"){ scGo("opt"); scStep = "dig"; render(); return; }
+  if(a === "dinner"){ dnGo(); return; }
+  view = curId ? "run" : "home";
+  ybMsg = "✅ "+ybShowK(k)+(optNote(k) ? "　"+optNote(k) : "")+((m && !noTimer) ? "（iPhone のタイマー "+m+"分）" : "");
+  ybMsgAt = now; render();
+  if(m && !noTimer) setTimeout(function(){ nativeTimer(m*60); }, 300);
+}
+
+/* 🍲 夕食を考える：⑴ いつもの一覧（DB.ybDinner）から選ぶ ⑵ ✨ いつもと違うレシピ・アレンジ → 気分の一言＋使いたい材料 → Spark に貼る文をコピー */
+var dnMode = "", dnMood = "", dnIng = "", dnMsg = "";
+function dnGo(){ dnMode = ""; dnMsg = ""; view = "dn"; render(); }
+function dnPick(i){ var d = ybDinner()[i]; if(!d) return; ybMsg = "🍲 今夜は「"+d+"」。それまでは、ほかを買わずに待つ。"; ybMsgAt = Date.now(); view = curId ? "run" : "home"; render(); }
+function dnKeep(){ var a = document.getElementById("dn_mood"), b = document.getElementById("dn_ing"); if(a) dnMood = a.value; if(b) dnIng = b.value; }
+function dnText(){
+  return "今夜の夕食を1品考えて（いつもと違うレシピか、いつものもののアレンジ）。"
+    + (dnMood.trim() ? "気分：" + dnMood.trim() + "。" : "")
+    + (dnIng.trim() ? "使いたい材料：" + dnIng.trim() + "（冷蔵庫の常備品のほかに）。" : "冷蔵庫の常備品で。")
+    + "材料と作り方、Food_DB のノートのテキストも出して。";
+}
+function dnCopy(){
+  dnKeep(); var tx = dnText();
+  var done = function(){ dnMsg = "📋 コピーしました。Spark に貼ってください。"; render(); };
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(tx).then(done, function(){ dnMsg = "コピーできませんでした。下の文を長押しでコピーしてください。"; render(); }); return; } }catch(e){}
+  dnMsg = "コピーできませんでした。下の文を長押しでコピーしてください。"; render();
+}
+function viewDn(){
+  var h = '<button class="btn link" style="padding:6px" onclick="go(\'home\')">← ホーム</button><h1>🍲 夕食を考える</h1>';
+  if(dnMode !== "new"){
+    h += '<p class="sub">⑴ いつもの一覧から選ぶ</p>';
+    ybDinner().forEach(function(d, i){ h += '<button class="btn ghost" style="text-align:left;margin:0 0 6px;padding:8px 10px" onclick="dnPick('+i+')">○ '+esc(d)+'</button>'; });
+    h += '<button class="setb" style="margin-top:10px;border-color:#c4a06a" onclick="dnMode=\'new\';render()">✨ 今日はいつもと違うレシピ・アレンジにする<small>気分の一言と使いたい材料を入れて、Spark に貼る文を作ります</small></button>';
+    h += '<button class="btn link" style="padding:4px;font-size:12px" onclick="go(\'ybedit\')">✏️ いつもの一覧を直す</button>';
+    return h;
+  }
+  h += '<p class="sub">⑵ ✨ いつもと違うレシピ・アレンジ（Spark へ渡す）</p>';
+  h += '<label>気分の一言</label><input class="inp" id="dn_mood" style="width:100%" placeholder="例：さっぱり・温かいもの・辛いもの" value="'+esc(dnMood)+'" oninput="dnMood=this.value">';
+  h += '<label style="display:block;margin-top:8px">使いたい材料（冷蔵庫の常備品のほか）</label><input class="inp" id="dn_ing" style="width:100%" placeholder="例：豚こま・白菜" value="'+esc(dnIng)+'" oninput="dnIng=this.value">';
+  h += '<button class="btn" style="margin-top:10px" onclick="dnCopy()">📋 Spark に貼る文をコピー</button>';
+  if(dnMsg) h += '<p style="color:#c9e2c4;font-size:12.5px;margin:6px 0">'+esc(dnMsg)+'</p>';
+  h += '<div style="font-size:12.5px;color:#8ea3b8;line-height:1.7;background:#15181e;border-radius:8px;padding:8px;margin-top:6px;user-select:text;-webkit-user-select:text">'+esc(dnText())+'</div>';
+  h += '<button class="btn link" style="padding:6px" onclick="dnKeep();dnMode=\'\';dnMsg=\'\';render()">← ⑴ いつもの一覧に戻る</button>';
+  return h;
+}
+
+/* ▶ 次の場面（ホームのいちばん上）。時間帯は ⚙ 設定から変えられる（DB.nsc.list）。 */
+function nsDef(){ return [
+  { id:"nsTrain", from:"17:30", to:"19:30", wd:1 },          /* 平日だけ */
+  { id:"nsHome",  from:"18:00", to:"20:00", we:"17:00" },    /* 土日は 17:00〜 */
+  { id:"nsEve",   from:"19:00", to:"21:00" },
+  { id:"nsBed",   from:"20:30", to:"23:30" } ]; }
+function nsCfg(){
+  if(!DB.nsc || typeof DB.nsc !== "object") DB.nsc = {};
+  if(!Array.isArray(DB.nsc.list) || !DB.nsc.list.length) DB.nsc.list = nsDef();
+  if(!DB.nsc.kid || typeof DB.nsc.kid !== "object") DB.nsc.kid = {};
+  return DB.nsc;
+}
+var nsMore = false;
+function nsWe(){ var d = new Date().getDay(); return d === 0 || d === 6; }
+function nsFrom(o){ return (nsWe() && o.we) ? o.we : o.from; }
+function nsApplies(o){ return !(o.wd && nsWe()) && !!setOf(o.id); }
+function nsInWin(o){ var m = rxNowMin(); return m >= rxMin(nsFrom(o)) && m < rxMin(o.to); }
+function nsDone(id){
+  var d0 = scDayStart(Date.now()), ids = (id === "nsEve") ? ["nsEve","nsEveOff"] : [id];
+  for(var i=DB.log.length-1;i>=0;i--){ var r = DB.log[i]; if(!r || r.t < d0) break; if(ids.indexOf(r.id) >= 0) return true; }
+  return false;
+}
+function nsNext(){
+  var L = nsCfg().list.filter(nsApplies), last = -1, i;
+  for(i=0;i<L.length;i++) if(nsDone(L[i].id)) last = i;
+  for(i=last+1;i<L.length;i++) if(nsInWin(L[i]) && !nsDone(L[i].id)) return L[i];
+  for(i=0;i<L.length;i++) if(nsInWin(L[i]) && !nsDone(L[i].id)) return L[i];
+  return null;
+}
+function nsKidOn(){ var v = nsCfg().kid[olDay()]; return v !== false; }
+function nsKid(v){ nsCfg().kid[olDay()] = !!v; save(); render(); }
+function nsStart(id){ if(id === "nsEve" && !nsKidOn() && setOf("nsEveOff")) id = "nsEveOff"; nsMore = false; scRunSet(id); }
+function nsPreview(s){ return (s.steps||[]).slice(0,3).map(function(x){ return String(x).split("|")[1] || ""; }).map(function(x){ return x.replace(/\s*🤐\s*$/,"").replace(/（.*$/,"").slice(0,18); }).join(" → "); }
+function nsCard(){
+  if(view !== "home" || curId) return "";
+  var o = nsNext(), h = '';
+  if(o){
+    var s = setOf(o.id);
+    h += '<button class="setb" style="border-color:#6ac48a;background:#14211a;margin-bottom:4px" onclick="nsStart(\''+o.id+'\')">▶ 次の場面：'+esc(s.icon+" "+s.name)
+       + '<small>'+esc(nsPreview(s))+' …</small></button>';
+    if(o.id === "nsEve"){
+      var on = nsKidOn();
+      h += '<div class="row" style="gap:6px;margin:0 0 6px;align-items:center;font-size:12.5px"><span style="color:#8ea3b8">👶 今日は子どもの番</span>'
+         + '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:4px 12px'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="nsKid(true)">オン</button>'
+         + '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:4px 12px'+(!on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="nsKid(false)">オフ</button></div>';
+    }
+  }
+  h += '<button class="btn link" style="padding:0 0 6px;width:auto;display:block;font-size:12px" onclick="nsMore=!nsMore;render()">'+(nsMore ? '⋯ 閉じる' : '⋯ 別の場面')+'</button>';
+  if(nsMore){
+    h += '<div style="margin:0 0 8px 10px;padding-left:8px;border-left:2px solid #6ac48a">';
+    nsCfg().list.forEach(function(x){ var s = setOf(x.id); if(!s) return;
+      h += '<button class="btn ghost" style="text-align:left;margin:0 0 5px;padding:7px 10px" onclick="nsStart(\''+x.id+'\')">'+esc(s.icon+" "+s.name)+'<span style="opacity:.6;font-size:12px">　'+esc(nsFrom(x))+'〜'+esc(x.to)+(nsDone(x.id) ? '・済み' : '')+'</span></button>'; });
+    h += '</div>';
+  }
+  h += '<button class="setb" style="border-color:#c49a6a;background:#211b14;margin-bottom:10px" onclick="scGo(\'home\')">🕞 気持ちがゆらいだら</button>';
+  return h;
+}
+function nsSetT(i, f, v){ var L = nsCfg().list; if(!L[i] || !/^\d{1,2}:\d{2}$/.test(v||"")) return; L[i][f] = v; save(); }
+function nsPrefsHtml(){
+  var h = '<div class="card"><b>▶ 次の場面の時間帯</b><p class="note">この時間帯に入っていて、今日まだやっていない場面をホームのいちばん上に出します（前の場面が済んでいれば次）。</p>';
+  nsCfg().list.forEach(function(x, i){ var s = setOf(x.id); if(!s) return;
+    h += '<div style="margin:6px 0;font-size:13px">'+esc(s.icon+" "+s.name)+(x.wd ? '（平日だけ）' : '')+'<br>'
+       + '<input type="time" value="'+esc(x.from)+'" onchange="nsSetT('+i+',\'from\',this.value)" style="background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:6px;padding:3px 6px"> 〜 '
+       + '<input type="time" value="'+esc(x.to)+'" onchange="nsSetT('+i+',\'to\',this.value)" style="background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:6px;padding:3px 6px">'
+       + (x.we ? '　土日は <input type="time" value="'+esc(x.we)+'" onchange="nsSetT('+i+',\'we\',this.value)" style="background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:6px;padding:3px 6px"> 〜' : '')
+       + '</div>'; });
+  h += '<p class="note">しまったセット（👶 ワンオペの夜・🌙 夕食のあと）は、セットの編集画面の「アーカイブ済み」から戻せます。</p></div>';
+  return h;
+}
+
+/* 🤐 言わずに待つ（順番だけのセットで、項目に「🤐」があるとき） */
+var zwEnd = 0, zwSaid = true, zwStep = -1;
+function zwGo(m){ zwEnd = Date.now() + m*60000; zwSaid = false; zwStep = curStep; render(); }
+function zwStop(){ zwEnd = 0; zwSaid = true; render(); }
+function zwHtml(cur){
+  if(!cur || String(cur.text||"").indexOf("🤐") < 0) return "";
+  var now = Date.now(), h = '<div style="margin-top:8px;font-size:13px;color:#c4b8f0">🤐 言わずに待つ</div>';
+  if(zwEnd && zwStep === curStep && now < zwEnd){
+    h += '<div style="font-size:26px;margin:4px 0">あと '+mmss(Math.ceil((zwEnd-now)/1000))+'</div>'
+       + '<button class="btn link" style="padding:4px;font-size:12px" onclick="zwStop()">やめる</button>';
+    return h;
+  }
+  if(zwEnd && zwStep === curStep && now >= zwEnd){
+    if(!zwSaid){ zwSaid = true; try{ chimeStep(); }catch(e){} }
+    h += '<div style="font-size:13px;color:#c9e2c4;margin:4px 0">待っていられた。次へは自分のタイミングで。</div>';
+  }
+  h += '<div class="row" style="gap:6px;margin-top:4px">'
+     + [3,5,10].map(function(m){ return '<button class="btn ghost" style="margin-top:0" onclick="zwGo('+m+')">'+m+'分</button>'; }).join('')
+     + '</div>';
+  return h;
+}
+
 /* ✏️ 候補を直す（1行に1つ） */
 function viewYbEdit(){
   var h = '<button class="btn link" style="padding:6px" onclick="go(\'home\')">← ホーム</button>';
-  h += '<h1>🌙 ひと区切りしたら：候補を直す</h1>';
+  h += '<h1>候補を直す（🕞 ③・⏳15分・🌙 で同じ一覧）</h1>';
   h += '<p class="hint" style="font-size:12.5px;color:#8ea3b8">1行に1つ。上から順に出ます。いちばん上は、予約が無いとき・使ったあとにもう1回開いたときに出す既定です。<br>「15分」のように目安を書くと、▶ 始める でその分だけ iPhone のタイマーへ渡します（「15〜20分」は最初の数字）。<br>行の最後に「▶ セットの名前」と書くと、▶ 始める でそのセットが始まります（例：🧖 ジムのサウナ ▶ サウナ）。</p>';   /* v143 */
   h += '<label>候補</label><textarea id="ybE1" rows="12" style="width:100%;box-sizing:border-box;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:14px">'+esc(ybOpts().join("\n"))+'</textarea>';
-  h += '<label style="margin-top:10px;display:block">🍲 今夜のごはんの一覧</label><textarea id="ybE2" rows="9" style="width:100%;box-sizing:border-box;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:14px">'+esc(ybDinner().join("\n"))+'</textarea>';
+  h += '<label style="margin-top:10px;display:block">🍲 夕食を考える：いつもの一覧</label><textarea id="ybE2" rows="9" style="width:100%;box-sizing:border-box;background:#15181e;color:#dfe6ee;border:1px solid #39404b;border-radius:8px;padding:8px;font-size:14px">'+esc(ybDinner().join("\n"))+'</textarea>';
   h += '<button class="btn" style="margin-top:10px" onclick="ybEditSave()">保存</button>';
   h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="if(confirm(\'最初の候補に戻しますか？\')){DB.ybOpts=ybDefOpts();DB.ybDinner=ybDefDinner();save();render();}">最初の候補に戻す</button>';
   return h;
