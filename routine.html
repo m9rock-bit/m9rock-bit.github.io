@@ -1846,7 +1846,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v155 ・ 2026-12-02";
+var APPVER = "切り替えルーティン v157 ・ 2026-12-02";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -6777,7 +6777,7 @@ function ftFromClip(){
 function ftScopeOf(){ var s = DB.focus && DB.focus.scope; return (s==="W"||s==="P") ? s : "all"; }
 function ftScopeSet(s){ DB.focus.scope = s; save(); render(); }
 function ftIsAI(x){ return !!(x && x.tags && x.tags.indexOf("AI") >= 0); }
-function ftOpenList(){ ftInit(); var sc = ftScopeOf(); return DB.focus.tasks.filter(function(x){ return !x.done && (sc==="all" || x.k===sc || (x.local && x.k!=="W" && x.k!=="P")); }); }
+function ftOpenList(){ ftInit(); var sc = ftScopeOf(); return DB.focus.tasks.filter(function(x){ return !x.done && (sc==="all" || x.k===sc || x.k==="U" || (x.local && x.k!=="W" && x.k!=="P"));   /* v156: 📥 未整理は どの絞り込みでも出す */ }); }
 function ftScopeCard(){
   ftInit();
   var sc = ftScopeOf(), any = DB.focus.tasks.some(function(x){ return !x.done; }), L = ftOpenList(), ai = L.filter(ftIsAI).length;
@@ -7304,7 +7304,7 @@ function aiOfferHtml(){
     + '<p class="note" style="margin:4px 0 6px">あと '+Math.max(1, Math.ceil((aiEnd - Date.now())/60000))+'分で合図。合図が来たら「'+esc(cur.t)+'」に戻れます（いまの残りの時間はそのまま持って戻ります）。</p>';
   if(L.length){
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + L.map(function(x){ var i = DB.focus.tasks.indexOf(x);
-      return '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 10px;text-align:left" onclick="aiSwitchGo('+i+')">🔀 '+(ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : '')+esc(x.t)+'</button>'; }).join('') + '</div>';
+      return '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 10px;text-align:left" onclick="aiSwitchGo('+i+')">🔀 '+(ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : x.k==="U" ? '📥 ' : '')+esc(x.t)+'</button>'; }).join('') + '</div>';
   }
   h += '<button class="btn ghost" onclick="aiSwitchNew()">＋ 新しいタスクを追加して移る</button>'
      + '<button class="btn ghost" onclick="aiOffer=false;render()">▶ 移らずに、このまま続ける</button></div>';
@@ -7919,7 +7919,7 @@ function askPickHtml(list, today, mk){
       var att = 'data-g="'+gr.g+'" data-more="'+(more?1:0)+'" data-on="'+(on?1:0)+'" data-t="'+esc(String(x.t||"").toLowerCase())+'"';
       if(mk){ h += mk(x, i, att, show, e); return; }   /* v112: 計画の画面は自分の形で描く */
       h += '<button class="btn ghost ftpick" '+att+' style="margin-top:6px;text-align:left'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+(show?'':';display:none')+'" onclick="askSel('+i+')">'
-         + (on ? '✔ ' : '') + (x.parent ? '↳ ' : '') + (ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : '') + esc(x.t)
+         + (on ? '✔ ' : '') + (x.parent ? '↳ ' : '') + (ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : x.k==="U" ? '📥 ' : '') + esc(x.t)
          + ((x.d && x.d < today) ? ' <small>🔴'+esc(x.d.slice(5))+'</small>' : '') + (e ? ' <small>'+e+'</small>' : '') + '</button>';
     });
     if(gr.L.length > 3){
@@ -8255,24 +8255,44 @@ function planMin(k){ var a = planInit().items, x = a[k]; if(!x) return; var r = 
 function planClear(){ if(!confirm("並べた計画を空にしますか？")) return; planInit().items = []; save(); render(); }
 function planForget(t){ var p = planInit(); p.items = p.items.filter(function(x){ return x.t !== t; }); }
 function planRename(a, b){ planInit().items.forEach(function(x){ if(x.t === a) x.t = b; }); }
+/* v156（2026-12-02 個人秘書チャット「1件ずつしか登録できない。Quick Memo と同じく複数まとめて。区分を毎回決めるのが手間なので未整理でまとめて」）:
+   ＋ 新しいタスク は、その場に入力欄を開いて 1行＝1件 でまとめて足す。既定は「📥 未整理で登録」＝Private/仕事・🌐 を聞かない。
+   📤 で戻すと Obsidian の 📥 Inbox（HOME BASE）に入り、区分はあとでそこで決める（Task Sorter は op add の k:"U" を Inbox として作る）。
+   区分がもう決まっているときだけ 🏠 Private／💻 仕事 で登録。「このブロックだけ」は Obsidian へ戻さない（前の v108 と同じ）。 */
+var planNewOpen = false, planNewBuf = "";   /* 書きかけ（ほかのボタンで描き直しても消えない） */
 function planNewTask(){
-  ftInit();
-  var nm = prompt("＋ 新しいタスクの名前", ""); if(nm === null) return;
-  nm = ftClean(nm); if(!nm) return;
-  if(planTaskOf(nm)){ alert("同じ名前のタスクが一覧にあります: " + nm); return; }
-  if(!confirm("「"+nm+"」を Obsidian にタスクとして登録しますか？\n（OK＝登録して 📤 で戻す／キャンセル＝このブロックだけ。Obsidian へは戻しません）")){   /* v108 */
-    var sc2 = ftScopeOf();
-    DB.focus.tasks.push({ p:"", t:nm, d:ftDate("今日"), k:(sc2==="all" ? "" : sc2), local:true }); save();
-    ftMsg = "＋ 「"+nm+"」を足しました（このブロックだけ）"; ftMsgAt = Date.now(); render(); return;
-  }
-  var priv = confirm("「"+nm+"」は 🏠 Private のタスクですか？\n（OK＝Private／キャンセル＝仕事）");
-  var d = ftDate("今日");
-  var ev2 = askEnvPick(nm);   /* v115 */
-  var t2 = { p:"", t:nm, d:d, k:(priv ? "P" : "W"), isNew:true }; if(ev2.length) t2.env = ev2;
-  DB.focus.tasks.push(t2);
-  ftAddOp(nm, d, (priv ? "P" : "W"), ev2);
-  save();
-  ftMsg = "＋ 「"+nm+"」を足しました（Obsidian へは 📤 で。日付は今日・あとで 📅 で変えられます）"; ftMsgAt = Date.now(); render();
+  ftInit(); planNewOpen = true; render();
+  setTimeout(function(){ var e = document.getElementById("plan_new_txt"); if(e){ e.focus(); try{ e.scrollIntoView({block:"center"}); }catch(_e){} } }, 60);
+}
+function planNewClose(){ planNewOpen = false; planNewBuf = ""; render(); }
+function planNewHtml(){
+  if(!planNewOpen) return '<button class="btn ghost" onclick="planNewTask()">＋ 新しいタスク（まとめて書ける）</button>';
+  return '<div class="card" style="border:1px solid #e0a86a"><label>＋ 新しいタスク（1行＝1件・まとめて書けます）</label>'
+    + '<textarea id="plan_new_txt" class="inp" rows="5" style="width:100%;box-sizing:border-box" placeholder="例）\nメールチェック\n出張の精算\n資料を探す" oninput="planNewBuf=this.value">'+esc(planNewBuf)+'</textarea>'
+    + '<button class="btn" onclick="planNewGo(\'U\')">📥 未整理で登録（区分はあとで Obsidian の 📥 Inbox で）</button>'
+    + '<div class="row" style="margin-top:6px"><button class="btn ghost" style="margin-top:0" onclick="planNewGo(\'P\')">🏠 Private で登録</button>'
+    + '<button class="btn ghost" style="margin-top:0" onclick="planNewGo(\'W\')">💻 仕事で登録</button></div>'
+    + '<div class="row" style="margin-top:6px"><button class="btn ghost" style="margin-top:0" onclick="planNewGo(\'L\')">このブロックだけ（Obsidian へ戻さない）</button>'
+    + '<button class="btn ghost" style="margin-top:0" onclick="planNewClose()">やめる</button></div>'
+    + '<p class="note">日付は今日。Obsidian へは いつもの 📤 で戻します。</p></div>';
+}
+function planNewGo(k){
+  var e = document.getElementById("plan_new_txt"), raw = e ? e.value : "";
+  var rows = String(raw).replace(/\r\n/g, "\n").split("\n").map(function(x){ return ftClean(String(x).replace(/^\s*[-*・]\s*(\[[ xX]\]\s*)?/, "")); }).filter(function(x){ return !!x; });
+  if(!rows.length){ alert("1行に1件ずつ書いてください。"); return; }
+  var d = ftDate("今日"), added = [], dup = [], seen = {}, sc2 = ftScopeOf();
+  rows.forEach(function(nm){
+    if(seen[nm] || planTaskOf(nm)){ dup.push(nm); return; }
+    seen[nm] = 1;
+    if(k === "L") DB.focus.tasks.push({ p:"", t:nm, d:d, k:(sc2==="all" ? "" : sc2), local:true });
+    else { DB.focus.tasks.push({ p:"", t:nm, d:d, k:k, isNew:true }); ftAddOp(nm, d, k); }
+    added.push(nm);
+  });
+  save(); planNewOpen = false; planNewBuf = "";
+  ftMsg = "＋ " + added.length + "件を足しました"
+    + (k==="U" ? "（📥 未整理。📤 で戻すと Obsidian の 📥 Inbox に入ります。区分はそこで）" : k==="L" ? "（このブロックだけ）" : "（Obsidian へは 📤 で）")
+    + (dup.length ? "／同じ名前があったので飛ばしました: " + dup.join("、") : "");
+  ftMsgAt = Date.now(); render();
 }
 function planGo(){
   var p = planInit(), cap = planCapSec();
@@ -8338,7 +8358,7 @@ function viewFocusPlan(){
       var inN = p.items.filter(function(it){ return it.t === x.t; }).length, ed = (planEditI === i);
       return '<div class="card ftpick" '+att+' style="padding:8px 12px;margin-top:6px'+(inN?';border-color:#e0a86a':'')+(show?'':';display:none')+'">'
         + '<div style="line-height:1.45;margin-bottom:6px">' + (x.parent ? '<div style="color:#8ea3b8;font-size:11.5px">📦 ' + esc(String(x.parent).replace(/^📦\s*/, '')) + ' ›</div>' : '') + '<b>' + (x.parent ? '└ ' : '')   /* v125: 親の名前を小さく添える（指示_2026-11-25_6 お願い2） */
-        + '' + (ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : '') + esc(x.t) + '</b>'
+        + '' + (ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : x.k==="U" ? '📥 ' : '') + esc(x.t) + '</b>'
         + (x.isNew ? ' <small>＋新規</small>' : '')
         + ((x.d && x.d < today) ? ' <small>🔴'+esc(x.d.slice(5))+'</small>' : (x.d ? ' <small>'+esc(x.d.slice(5))+'</small>' : ''))
         + (e ? ' <small>'+e+'</small>' : '')
@@ -8355,7 +8375,7 @@ function viewFocusPlan(){
   }else{
     h += '<p class="note">Obsidian のタスクはまだ取り込んでいません。Task Sorter で「🎯 routine へ今日のタスクを送る」を押してから、下の 📋 を押してください。</p>';
   }
-  h += '<button class="btn ghost" onclick="planNewTask()">＋ 新しいタスク</button>';
+  h += planNewHtml();   /* v156 */
   /* v112: routine のセットはタスク一覧の下へ移して畳む（タスクを先に見えるように） */
   h += '<details'+(planSetsOpen?' open':'')+' ontoggle="planSetsOpen=this.open" style="margin-top:10px"><summary style="cursor:pointer;color:#9aa3b2">🔁 routine のセットを入れる（'+normals().length+'）</summary>' + planSetSection(cap, used) + '</details>';
   h += '<button class="btn ghost" onclick="ftFromClip()">📋 Obsidian のタスクを取り込む（Task Sorter でコピーしたもの）</button>';
@@ -8812,8 +8832,8 @@ function fOutlookHtml(){
          + '<div style="flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.45;word-break:break-word"><span style="color:#8ea3b8">'+fClock(st)+'</span> '
          + ((y && y.set) ? '▶ '+esc(fLabels[k]||"") : fNameHtml(y, fLabels[k]||"", false))
          + ' <span style="color:#8ea3b8">（'+Math.max(1, Math.round((fSegs[k]||0)/60))+'分）</span>'+(lock ? ' <span style="color:#e0a86a;font-size:12px">↩ AIの返事のあと戻る</span>' : '')+'</div>'
-         + (lock ? '' : (k > fSeg+1 && !(aiAway && k-1 === aiAway.r) ? sb('↑', 'fSegMove('+k+',-1)') : '')
-                      + (k < n-1 && !(aiAway && k+1 === aiAway.r) ? sb('↓', 'fSegMove('+k+',1)') : '')
+         /* v157（2026-12-02 個人秘書チャット「次にやるタスクを簡単に選びたい。↑↓を何度も押すのが使いづらい」）: ↑↓ をやめ「▶ 次にやる」1つに。押すとその行がすぐ次に入る（ほかの並びはそのまま）。fSegMove は残している */
+         + (lock ? '' : (k > fSeg+1 ? sb('▶ 次にやる', 'fSegNext('+k+')') : '<span style="font-size:12px;color:#e0a86a;flex:0 0 auto;padding:0 4px">次</span>')
                       + sb('分', 'fSegMin('+k+')') + sb('✕', 'fSegDrop('+k+')'))
          + '</div>';
     }
@@ -8824,6 +8844,17 @@ function fOutlookHtml(){
   if(fLabels.length > 1 && fSeg > 0) h += '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:4px 0 0">ここまで： '+esc(fLabels.slice(0, fSeg).join(" → "))+'</p>';
   if(ftPending()) h += '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:4px 0 0">まだ Obsidian に戻していない変更：'+ftPending()+'件（ブロックの終わりにまとめて戻します）</p>';
   return h + '</div>';
+}
+function fSegNext(k){
+  var to = fSeg + 1;
+  if(aiAway && aiAway.r === to) to++;   /* ↩ AIの返事のあと戻る 行は動かさない */
+  if(k <= fSeg || k >= fSegs.length || k <= to) return;
+  if(aiAway && k === aiAway.r) return;
+  fPadTo(fSegs.length);
+  [fSegs, fLabels, fTasks, fClosed].forEach(function(a){ var v = a.splice(k, 1)[0]; a.splice(to, 0, v); });
+  if(aiAway && aiAway.r >= to && aiAway.r < k) aiAway.r++;
+  ftMsg = "▶ 次は「"+(fLabels[to]||"")+"」にしました"; ftMsgAt = Date.now();
+  save(); render();
 }
 function fSegMove(k, d){
   var j = k + d; if(k <= fSeg || j <= fSeg || j >= fSegs.length) return;
@@ -12699,7 +12730,7 @@ function viewSweep(){
   var today = ftDate("今日");
   h += sub((sw.i+1)+' / '+sw.q.length+' 件目　・　済み '+sw.done+' 件');
   if(sw.mode !== "end" && sw.mode !== "batch" && x){
-    h += '<div class="card" style="padding:12px"><div style="font-size:17px;font-weight:700;line-height:1.55;word-break:break-word">'+(ftIsAI(x)?'🤖 ':x.k==="P"?'🏠 ':'')+esc(x.t)+'</div>'
+    h += '<div class="card" style="padding:12px"><div style="font-size:17px;font-weight:700;line-height:1.55;word-break:break-word">'+(ftIsAI(x)?'🤖 ':x.k==="P"?'🏠 ':x.k==="U"?'📥 ':'')+esc(x.t)+'</div>'
        + '<div style="font-size:12.5px;color:#8ea3b8;margin-top:4px">'+(x.p?esc(x.p)+'　':'')+(x.d ? (x.d < today ? '🔴 期限 '+esc(x.d.slice(5)) : '期限 '+esc(x.d.slice(5))) : '日付なし')+(x.i?'　📥 Inbox':'')+(x.parent?'　↳ '+esc(x.parent):'')+((x.tags&&x.tags.length)?'　🏷 '+esc(x.tags.join("・")):'')+'</div></div>';
   }
   if(typeof ftMsgHtml==="function") h += ftMsgHtml();
