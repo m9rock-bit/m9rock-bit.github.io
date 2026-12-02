@@ -1010,6 +1010,7 @@ try{
     if(p.mig_ad128===true) DB.mig_ad128 = true;
     if(p.mig145===true) DB.mig145 = true;
     if(p.mig147===true) DB.mig147 = true;
+    if(p.mig152===true) DB.mig152 = true;   /* v152 */
     if(p.enTitles===false) DB.enTitles = false;   /* v149: タイトルの英語表示（既定オン・オフにしたときだけ持つ） */   /* v147: 候補の ✂️ 今日の線を引く → 📥 Reset に置き換えた印 */   /* v145: 場面のセット・候補の一覧を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.nsc && typeof p.nsc==="object") DB.nsc = p.nsc;   /* v145: ▶ 次の場面の時間帯と 👶 の日ごとのオン／オフ */   /* v128: 🌙 夕食のあと を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.scSceneOv && typeof p.scSceneOv==="object") DB.scSceneOv = p.scSceneOv;   /* v128: ⏳ の「仕事中／家」の切り替え（その日だけ） */
@@ -1266,6 +1267,12 @@ if(Array.isArray(DB.ybOpts) && DB.ybOpts.some(function(k){ return k === "📥 �
   save();
 }
 /* v150: 候補の名前に書いた「15分」「15〜20分」を名前から外し、DB.ybMin（名前→分）へ移す（一度だけ）。以後は ✏️ 候補を直す の ⏱ で変える。 */
+/* v152（12/01 個人秘書チャット「呼吸法と一息は同じなので一息だけにして」）: 候補の一覧から 🌬️ 呼吸法 を一度だけ外す。以後は編集した内容が正。 */
+if(!DB.mig152){
+  DB.mig152 = true;
+  if(Array.isArray(DB.ybOpts)) DB.ybOpts = DB.ybOpts.filter(function(k){ return !/^🌬️?\s*呼吸法/.test(ybShowK(k)); });
+  save();
+}
 if(!DB.mig150){
   DB.mig150 = true;
   if(!DB.ybMin || typeof DB.ybMin !== "object") DB.ybMin = {};
@@ -1839,7 +1846,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v150 ・ 2026-12-01";
+var APPVER = "切り替えルーティン v155 ・ 2026-12-02";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -2023,6 +2030,7 @@ function tickRender(){
   /* v37: 後回しの時間が来たら、この回に1度だけ合図する。
      画面を開いていないあいだは鳴らない（そこはiPhone標準タイマーが受け持つ）。 */
   if(view==="run" && curId && snDue() && !snSaid){ snSaid = true; chimeWake(); }
+  itTick();   /* v155: ⏱ 項目タイマーの終わりの音（入力欄を開いていても鳴らす） */
   if(inputOpen && view==="run") return;
   /* v27: テキストを打ち込む画面では描き直さない（打っている途中で消えないように）。
      セットを走らせたままホーム経由でここへ来ることがあるため、必要な保険。 */
@@ -2032,6 +2040,7 @@ function tickRender(){
      **貼り付けた文字が消える**（v13・v15・v27と同じ踏み方。4回目）。
      ★入力欄を置く画面を足したら、必ずこの一覧にも足すこと。 */
   if(view==="bl") return;
+  if(view==="focusSet") return;   /* v152: 集中の途中から設定に来たとき、入力欄が描き直しで消えないように */
   if(view==="brlib" || view==="brimp") return;   /* v58: 呼吸のプログラムの入力欄・貼り付け欄 */
   /* v15: 「次に何をしますか」の入力待ちも同じ。描き直すと打ち込んだ文字が消える。
      このあいだ時計は止めてあるので、描き直さなくても表示はずれない。 */
@@ -4864,7 +4873,7 @@ function render(){
     else if(_f && _f.stale && new Date().getHours() < 12) h = '<p style="margin:0 0 8px;color:#e8c99a;font-size:12.5px;line-height:1.7">📋 今日のタスク一覧はまだ取り込んでいません（✂️ 今日の線・🎯 で使います）　<a class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" href="'+esc(lnSendUri())+'">Obsidianでコピー</a>　<button class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" onclick="ftFromClip()">📋 取り込む</button></p>' + h;
   }
   document.getElementById("app").innerHTML = h;
-  try{ enTitles(document.getElementById("app")); }catch(e){}   /* v149 */
+  /* v153（12/01 個人秘書チャット「英語のタイトルを元に戻して。Reset はそのまま」）: 英語表示（v149）をやめた。enTitles と表 EN_T は使わずに残す。 */
   foldNotes();   /* v40 */
   fbLeaveBusy();   /* v59 */
 }
@@ -5005,7 +5014,6 @@ function viewMisc(){
   h += '<button class="btn ghost" onclick="go(\'log\')">📖 これまでの記録</button>';
   h += '<button class="btn ghost" onclick="revGo(null)">📊 ルーティンの振り返り（実績とメモ）</button>';
   h += '<div class="sec">そのほか</div>';
-  h += '<button class="btn ghost" onclick="DB.enTitles=(DB.enTitles===false);save();render()">🔤 タイトルを英語で表示：'+(DB.enTitles===false ? 'オフ（日本語）' : 'オン')+'</button>';   /* v149 */
   h += '<button class="btn ghost" onclick="bkGo()">💾 バックアップ（書き出し・読み込み）</button>';
   h += '<button class="btn link" onclick="go(\'about\')">このアプリが持たないもの</button>';
   h += '<button class="btn ghost" onclick="go(\'home\')">ホームへ</button>';
@@ -5720,8 +5728,9 @@ function viewRun(){
   hTop += '<div class="card">';
   if(_co){   /* v145: 項目の文だけ大きく。残り時間・バーは出さない。🤐 の項目には「言わずに待つ」 */
     hTop += '<div class="bigsub" style="margin-bottom:2px">'+(curStep<st.length ? (curStep+1)+' / '+st.length : 'ぜんぶ終わりました')+'</div>';
-    if(curStep<st.length) hTop += '<div style="font-size:20px;line-height:1.5;margin:6px 0">'+esc(String(cur?cur.text:"").replace(/\s*🤐\s*$/,""))+'</div>';
+    if(curStep<st.length) hTop += '<div style="font-size:20px;line-height:1.5;margin:6px 0">'+esc(itPlain(cur?cur.text:""))+'</div>';
     hTop += zwHtml(curStep<st.length ? cur : null);
+    hTop += itHtml(curStep<st.length ? cur : null);   /* v155: ⏱ の項目はタイマーが自動で始まる */
   }else{
   hTop += '<div class="bigsub" style="margin-bottom:2px">'+(curStep<st.length ? (curStep+1)+' / '+st.length+'　'+esc(cur?cur.text:"") : 'ぜんぶ終わりました')+'</div>';
   hTop += '<div class="big'+((sl<0||tapPausedNow())?' over':'')+'">'+mmss(sl)+'</div>';   /* v78: 一時停止中も色を変える（自動セットと同じ） */
@@ -8186,6 +8195,7 @@ function focusReset(){
   fTasks=[]; fAskSel=-1;   /* v86 */
   fPlanned=false;          /* v88 */
   fOver=false; fClosed=[];  /* v89 */
+  fReFrom=false;            /* v152 */
 }
 function logFocus(){
   var rec = { t:fStart, id:"focus", icon:"🎯",
@@ -8577,7 +8587,7 @@ function viewFocus(){
     h += '<button class="btn ghost" onclick="focusSkip()">次の区切りへ ▶</button>';
     h += '</div>';
   }
-  var bs = breathSet();
+  var bs = breatherSet() ? null : breathSet();   /* v152: 🍵 ひと息があれば 🌬️ 呼吸は出さない（ご本人「同じなので一息だけ」） */
   if(bs){
     h += '<button class="btn ghost" onclick="focusBreath()">'+esc(bs.icon)+' 集中が切れた — 呼吸を'+Math.max(1,Math.round(limitOf(bs)/60))+'分</button>';
     h += '<p class="note">押すと<b>集中の時計は止まります</b>。呼吸が終わったら、続きから再開できます（休憩の終わりは、その分うしろへずれます）。</p>';
@@ -8609,6 +8619,7 @@ function viewFocus(){
     h += '<button class="btn ghost" onclick="openUrl(focusSpUrl())">🎵 プレイリストを開く'+(focusSpUrl()?'':'（未設定）')+'</button>';
     if(!focusSpUrl()) h += '<p class="note">集中の設定でURLを入れると、次回からここで開けます。</p>';
   }
+  h += '<button class="btn ghost" onclick="fReGo()">⏸ 止めて、集中の時間を設定し直す</button>';   /* v152 */
   h += '<button class="btn" onclick="focusFinish()">ここで終える</button>';
   h += '<button class="btn link" onclick="focusLeave()">やめて最初に戻る</button>';
   if(fMode==="ask" && fSlotNow()!=="kids") h = h.slice(0, tailAt) + fMoreWrap(h.slice(tailAt));   /* v119 */
@@ -9037,9 +9048,46 @@ function notifyNote(){
   if(st==="none")    return 'このブラウザでは通知を出せません（iPhoneのSafariなど）。PCのChromeで開くと出せます。';
   return 'まだ許可されていません。下のボタンか、集中を始めるときに許可を聞きます。';
 }
+/* v152（12/01 個人秘書チャット「実行中に集中ブロックの時間設定を変えたい。中断して設定に行けるように」）:
+   実行中の ⏸ 止めて、集中の時間を設定し直す → 時計を止めて 集中の設定 へ。上に「いまのブロック」の欄（このブロックの休憩までの長さ）を出し、
+   ▶ この長さで続ける＝設定を保存し、いまのブロックの長さを変えて再開（区切りは今の並びで組み直す・その都度モードは上限だけ変える）。
+   ◀ 変えずに集中へ戻る＝そのまま再開。止めていた時間は「うしろへずれた分」に数えない。iPhone のタイマーは渡し直しボタンで（自動では渡さない）。 */
+var fReFrom = false;
+function fReGo(){ if(!fPaused){ fPauseAt = Date.now(); fPaused = true; } fReFrom = true; fMoreOpen = false; view = "focusSet"; render(); }
+function fReBack(){ fReFrom = false; fUnpause(false); if(tick) clearInterval(tick); tick = setInterval(tickRender, 250); view = "focus"; render(); }
+function fReApply(){
+  focusSave();
+  var el = document.getElementById("fre_len"), m = el ? parseInt(el.value, 10) : 0;
+  fReFrom = false; fUnpause(false);
+  if(m > 0 && m <= 600){
+    var L = Math.max(fElapsed() + 60, m*60);
+    if(fMode === "ask"){ fCap = L; }
+    else {
+      var keep = DB.focus.len[fSlot]; DB.focus.len[fSlot] = L/60; var sg = segsFor(fSlot); DB.focus.len[fSlot] = keep;
+      if(sg.length){ fSegs = sg; if(fSeg > fSegs.length-1) fSeg = fSegs.length-1; }
+      fCap = fTotal();
+    }
+    ftMsg = "⏱ このブロックを休憩まで "+Math.round(fBlockSec()/60)+"分にしました（残り "+Math.round(fLeftAll()/60)+"分）"+(focusAlarm()!=="off" ? "。iPhone のタイマーは「ほかの操作」から渡し直せます" : ""); ftMsgAt = Date.now();
+  }
+  save();
+  if(tick) clearInterval(tick); tick = setInterval(tickRender, 250);
+  view = "focus"; render();
+}
+function fReHtml(){
+  if(!fReFrom || !fStart || fDone) return '';
+  var cur = Math.round(fBlockSec()/60);
+  return '<div class="card" style="border-color:#e0a86a;background:#211d18">'
+    + '<div style="font-size:13px;color:#e0a86a;margin-bottom:6px">⏸ 集中ブロックを止めています（経過 '+mmss(fElapsed())+' ・ 休憩まで残り '+mmss(fLeftAll())+'）</div>'
+    + '<label>いまのブロックの休憩までの長さ（分）</label><input class="inp" type="number" id="fre_len" value="'+cur+'">'
+    + '<p class="note">経過した分より短くはできません。下の設定（次からのブロックの長さ・区切りの並び）も一緒に保存します。</p>'
+    + '<button class="btn save" onclick="fReApply()">▶ この長さで続ける</button>'
+    + '<button class="btn link" onclick="fReBack()">◀ 変えずに集中へ戻る</button>'
+    + '</div>';
+}
 function viewFocusSet(){
   var f = DB.focus;
   var h = '<h1>集中の設定</h1><p class="sub">数字はいつでも変えられます。ここで決めた長さが、押したときの時間帯に応じて使われます。</p>';
+  h += fReHtml();   /* v152 */
   h += '<div class="sec">休憩までの長さ（分）</div><div class="card">'
      + '<label>午前（'+durLabel(f.len.am*60)+'）</label><input class="inp" type="number" id="fl_am" value="'+f.len.am+'">'
      + '<label>午後（'+durLabel(f.len.pm*60)+'）</label><input class="inp" type="number" id="fl_pm" value="'+f.len.pm+'">'
@@ -9092,7 +9140,8 @@ function viewFocusSet(){
      + 'iPhoneで確実に鳴らすには、上の「iPhoneのタイマーへ渡す」しかありません。</div>';
   h += '<div class="warn"><b>音を消したときの弱点も書いておきます。</b>没頭を切るのが目的の道具なので、無音にすると、いちばん気づきたいときに気づけません。'
      + 'オフィスでの事情と、どちらを取るかはご本人の判断です。</div>';
-  h += '<button class="btn save" onclick="focusSave();go(\'focusStart\')">保存して戻る</button>';
+  if(fReFrom && fStart && !fDone) h += '<button class="btn save" onclick="fReApply()">▶ 保存して集中に戻る</button>';   /* v152 */
+  else h += '<button class="btn save" onclick="focusSave();go(\'focusStart\')">保存して戻る</button>';
   h += '<button class="btn link" onclick="focusSave();go(\'home\')">ホームへ</button>';
   return h;
 }
@@ -9283,6 +9332,9 @@ function stepRows(s){
          + '</div>'
        + (isBreath(x) ? '<p class="note" style="margin:4px 0 0">🌬️ 呼吸の行です。実行中にこの行に来ると一覧が出ます。<b>時間は選んだプログラムの長さになります</b>（ここの分・秒は使いません）。</p>' : '')
        + noteList(s.id, x.text)
+       + (s.checkOnly   /* v155: 順番だけのセットは、この項目だけタイマーを付けられる */
+          ? '<div class="stline" style="margin-top:6px"><button class="btn ghost" style="margin-top:0;width:auto;flex:none;padding:5px 10px;font-size:12.5px'+(itHas(x.text)?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="itTog(\''+s.id+'\','+i+')">⏱ タイマー：'+(itHas(x.text)?'オン（この項目に来たら '+durLabel(x.sec)+' で始まる）':'オフ')+'</button></div>'
+          : '')
        + '<div class="stbtns">'
        + '<button onclick="stepMove(\''+s.id+'\','+i+',-1)"'+(i===0?' disabled':'')+'>↑</button>'
        + '<button onclick="stepMove(\''+s.id+'\','+i+',1)"'+(i===st.length-1?' disabled':'')+'>↓</button>'
@@ -9367,6 +9419,7 @@ function setCardBody(s){
              : (String(DB.spotifyUrl||"").trim() ? 'ホーム画面の既定URLを開きます。' : '<b>まだURLがありません。</b>入れるまでは何も開きません。'))
           + '</p>'
         : '')
+     + (s.checkOnly ? '<p class="note" style="margin-top:10px"><b>このセットは順番だけ</b>（時計は出しません）。<b>⏱ タイマーをオンにした項目だけ</b>、その項目に来たときに<b>その項目の分・秒</b>でタイマーが自動で始まります（終わったら音3回・次へは自分で押します）。文の最後に「⏱」と書いても同じです。</p>' : '')   /* v155 */
      + '<label>ステップ'+(bulk[s.id]?'<span class="tag">秒数|文言|読み上げ</span>':'')+'</label>'
      + (bulk[s.id]
         ? '<textarea id="tx_'+s.id+'" oninput="recalc(\''+s.id+'\')">'+esc(s.steps.join("\n"))+'</textarea>'
@@ -10955,7 +11008,17 @@ function lnKeep(){
   if((v = scVal("ln_w_t")) !== null) o.worry.t = v.trim();
   if((v = scVal("ln_w_f5")) !== null) o.worry.f5 = v.trim();
 }
-function lnGo(){ scKeep(); lnObj(); if(scCur) scCur.next = "✂️ 今日の線を引く"; save(); scStep = "ln1"; render(); }
+function lnGo(){ scKeep(); lnObj(); if(scCur) scCur.next = "✂️ 今日の線を引く"; save(); scStep = "ln0"; render(); }   /* v154: まず ⓪ 今日終わったもの */
+/* v154（12/01 個人秘書チャット「〆チェックと同じく、まず完了したものの確認を先に」・親ごとにまとめて）:
+   ⓪ 今日終わったものを選ぶ（親ごとの一覧＝① と同じ lnPickHtml）→ o.dec[t] = {k:"done", f0:1}。📤 では ② の ✅ 完了 と同じ op:"done" で戻る。
+   ⓪ で完了にしたものは ① の一覧と ② の件数に出さない。 */
+function lnIsDone0(o, t){ return !!(o && o.dec && o.dec[t] && o.dec[t].f0); }
+function lnDone0Toggle(t){
+  scKeep(); var o = lnObj(); lnDecOf(o);
+  if(lnIsDone0(o, t)){ delete o.dec[t]; o.decOrder = o.decOrder.filter(function(x){ return x !== t; }); }
+  else { o.dec[t] = { k:"done", f0:1 }; if(o.decOrder.indexOf(t) < 0) o.decOrder.push(t); var i = o.today.indexOf(t); if(i >= 0) o.today.splice(i,1); }
+  save(); render();
+}
 function lnTo(st){ scKeep(); if(st!=="next") lnCommit(); save(); scStep = st; render(); }
 function lnToggleToday(t){
   scKeep(); var o = lnObj(), i = o.today.indexOf(t);
@@ -11148,7 +11211,7 @@ var LN_AM_MAX = 3;
 var lnSub = "", lnSplitT = "", lnCandCur = [];
 function lnDecOf(o){ if(!o.dec) o.dec = {}; if(!o.decOrder) o.decOrder = []; if(!o.split) o.split = {}; if(!o.tagA) o.tagA = {}; if(!o.parA) o.parA = {}; return o.dec; }
 function lnFind(t){ ftInit(); for(var i = 0; i < DB.focus.tasks.length; i++){ if(DB.focus.tasks[i].t === t) return DB.focus.tasks[i]; } return null; }
-function lnCands(o){ lnDecOf(o); return lnTasksToday().filter(function(x){ return o.today.indexOf(x.t) < 0 && !ftIsAI(x); }); }
+function lnCands(o){ lnDecOf(o); return lnTasksToday().filter(function(x){ return o.today.indexOf(x.t) < 0 && !ftIsAI(x) && !lnIsDone0(o, x.t); }); }   /* v154: ⓪ で完了にしたものは出さない */
 function lnLabelOf(k){ for(var i = 0; i < LN_DEC.length; i++) if(LN_DEC[i][0] === k) return LN_DEC[i][1]; return k; }
 function lnAmCount(o){ lnDecOf(o); return Object.keys(o.dec).filter(function(t){ return o.dec[t].k === "am"; }).length; }
 function lnCurX(o){ var L = lnCands(o).filter(function(x){ return !o.dec[x.t]; }); return L[0] || null; }
@@ -11240,9 +11303,18 @@ function lnStepHtml(o, hd, sub, chip, q, tm){
   lnDecOf(o); var h = "", today = ftDate("今日");
   var meta = function(x){ var m = []; if(x.d) m.push(x.d < today ? '<span style="color:#e08a8a">🔴 期限 '+esc(x.d.slice(5).replace("-","/"))+'</span>' : '期限 '+esc(x.d.slice(5).replace("-","/"))); if(x.tags && x.tags.length) m.push('🏷 '+esc(x.tags.filter(function(t){ return t !== "Private"; }).join("・"))); var ev = ftEnvOf(x).map(function(k){ return LN_ENV_IC[k]||""; }).join(""); if(ev) m.push(ev); return m.join('　'); };
   var gbtn = function(label, fn, on){ return '<button class="btn ghost" style="margin-top:0;flex:1 1 45%;min-width:45%;padding:9px 6px;font-size:14px;text-align:left'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="'+fn+'">'+label+'</button>'; };
-  if(scStep === "ln1"){
-    var T = lnTasksToday();
+  if(scStep === "ln0"){
+    var T0 = lnTasksToday(), n0 = T0.filter(function(x){ return lnIsDone0(o, x.t); }).length;
     h += lnFreshCard();
+    h += hd('⓪ まず、今日終わったもの');
+    h += sub('終わったものを押すと ● が付きます（もう一度で外れる）。親ごとにまとめています。無ければそのまま次へ。');
+    h += tm;
+    if(T0.length) h += lnPickHtml(T0, function(x){ return lnIsDone0(o, x.t); }, function(x){ return "lnDone0Toggle('"+q(x.t)+"')"; });
+    else h += sub('タスクの一覧がまだありません。<button class="btn link" style="padding:0;width:auto;display:inline" onclick="scKeep();save();ftFromClip()">📋 Task Sorter の一覧を取り込む</button>');
+    h += '<button class="btn" onclick="lnTo(\'ln1\')">'+(n0 ? '✅ '+n0+'件を完了にして次へ（① 今日やり切るもの）' : '次へ（① 今日やり切るもの）')+'</button>';
+    h += '<button class="btn link" style="padding:7px" onclick="lnTo(\'next\')">← 次の1つに戻る</button>';
+  }else if(scStep === "ln1"){
+    var T = lnTasksToday().filter(function(x){ return !lnIsDone0(o, x.t); });   /* v154 */
     h += hd('① 今日やり切るもの（'+lnCap()+'つまで）');
     h += sub(new Date().getHours()>=17 ? '17時を過ぎたので2つまで。' : '17時前なので3つまで（17時からは2つ）。');
     h += tm;
@@ -11266,7 +11338,7 @@ function lnStepHtml(o, hd, sub, chip, q, tm){
       });
     }
     h += '<button class="btn" onclick="lnTo(\'ln2\')">次へ（② 残りの行き先を決める）</button>';
-    h += '<button class="btn link" style="padding:7px" onclick="lnTo(\'next\')">← 次の1つに戻る</button>';
+    h += '<button class="btn link" style="padding:7px" onclick="lnTo(\'ln0\')">← ⓪ 終わったものに戻る</button>';   /* v154 */
   }else if(scStep === "ln2"){
     var all = lnCands(o), left = all.filter(function(x){ return !o.dec[x.t]; }), N = all.length, k = N - left.length;
     h += hd('② 残りを1件ずつ、どうする？'+(N ? '（'+Math.min(k+1, N)+' / '+N+'）' : ''));
@@ -11359,7 +11431,7 @@ function viewLn(h){
   var whenChips = function(where){ return '<div class="row" style="flex-wrap:wrap;gap:6px;margin:4px 0 8px">'+LN_WHEN.map(function(w){ return chip(o[where].when===w[0], w[1]+'（'+lnWhenDate(w[0]).slice(5).replace("-","/")+'）', "lnWhen('"+where+"','"+w[0]+"')"); }).join('')+'</div>'; };
   var tm = (typeof ftMsg!=="undefined" && ftMsg && Date.now()-ftMsgAt < 60000) ? sub(esc(ftMsg)) : "";
   h += '<p style="margin:0 0 4px;color:#e0a86a;font-size:13px">✂️ 今日の線を引く　「今日は一つだけ。残りは明日の自分に渡す」</p>';
-  if(scStep === "ln1" || scStep === "ln2" || scStep === "ln3" || scStep === "ln4"){
+  if(scStep === "ln0" || scStep === "ln1" || scStep === "ln2" || scStep === "ln3" || scStep === "ln4"){
     h += lnStepHtml(o, hd, sub, chip, q, tm);   /* v122: Task Sorter の 🌙 締めチェックと同じ流れ */
   }else if(scStep === "ln5"){
     h += hd('決めたこと');
@@ -11933,7 +12005,7 @@ function viewRelaxPick(){
 function ybAddV143(){ return ["🎧 ぼーっと動画 15分", "🚶 散歩 15分", "🏃 ジョギング 15〜20分（話せる速さ・体が重ければ散歩）", "🧖 ジムのサウナ 60〜75分（サウナ・水風呂・外で休む×2〜3回）", "🛁 湯船 10分", "😴 昼寝 15〜20分（眠い日だけ）", "🥣 汁物を1品作る 15〜20分", "🧹 片づけ 5分", "📷 写真を1枚整える 10分", "📖 読書 10分", "🪑 カフェで何もしない 30分"]; }   /* function にしておく（起動時の読み込みが、この行より先に呼ぶため） */
 function ybDefOpts(){ return ybDef145(); }   /* v145: ③ 次の1つ・⏳15分・🌙 で同じ1つの一覧 */
 /* v145（仕様書_2026-12-01 夜の動線 見本3・問2「カフェは 🫖 に」）: 名前は短く、補足は押したあとの説明（optNote）へ。 */
-function ybDef145(){ return ["☕ 温かい飲み物", "👜 お疲れ様の軽食", "🍲 夕食を考える", "🎧 ぼーっと動画 15分", "🛋 ゆるめる", "🍵 ひと息 7分", "🌬️ 呼吸法", "🚶 散歩 15分", "🏃 ジョギング 15〜20分", "🧖 サウナ 60〜75分", "🛁 湯船 10分", "😴 昼寝 15〜20分", "🧹 片づけ 5分", "🫖 カフェで一人 30分", "🛍 欲しい物を調べる 15分", "🚶 場所を変える", "🎯 集中ブロック", "📥 Reset", "✍️ 深掘り"]; }
+function ybDef145(){ return ["☕ 温かい飲み物", "👜 お疲れ様の軽食", "🍲 夕食を考える", "🎧 ぼーっと動画 15分", "🛋 ゆるめる", "🍵 ひと息 7分", "🚶 散歩 15分", "🏃 ジョギング 15〜20分", "🧖 サウナ 60〜75分", "🛁 湯船 10分", "😴 昼寝 15〜20分", "🧹 片づけ 5分", "🫖 カフェで一人 30分", "🛍 欲しい物を調べる 15分", "🚶 場所を変える", "🎯 集中ブロック", "📥 Reset", "✍️ 深掘り"]; }
 function ybMig145(a){   /* 旧い初期値の行は新しい一覧に置き換え、ご本人が書き足した行だけ後ろに残す */
   var old = {}; ybAddV143().concat(["☕ 温かい飲み物から", "👜 お疲れ様の軽食", "🍲 今夜のごはんを選ぶ"]).forEach(function(k){ old[k] = 1; });
   var nw = ybDef145(), keep = (Array.isArray(a) ? a : []).filter(function(k){ return !old[k] && nw.indexOf(k) < 0; });
@@ -12161,7 +12233,12 @@ function optNote(k, c){
   if(/^🛍/.test(x)) return "調べるだけ。今日は買わない（1週間たっても欲しければ買う）。";
   return "";
 }
-var OPT_TOP = { home:["🎧","🛋","☕"], work:["🍵","🚶 場所を変える","✂️"] };
+/* v151（12/01 個人秘書チャット「次の1つが並びすぎて長い／たたむ前が少ない」）: たたむ前を場面ごとに6件へ。
+   仕事中は記録の多い順（🚶 場所を変える・🍵 ひと息・🌬️ 呼吸法）＋🎯・📥・✍️。✂️ は 📥 Reset に置き換わって出ていなかった。
+   「⋯ ほか」は説明つきの大きなボタンをやめ、種類ごとの小さなボタンを横に並べる（押したあとの動きは同じ）。 */
+var OPT_TOP = { home:["☕","👜","🍲","🎧","🛋","🛁"], work:["🚶 場所を変える","🍵","🎯","📥","✍️","☕"] };   /* v152: 🌬️ 呼吸法は 🍵 ひと息と同じなので外した（ご本人） */
+var OPT_GRP = [["🍵 休む・ゆるむ",["☕","👜","🍵","🛋","🛁","😴","🎧","🫖"]],["🏃 体を動かす",["🚶 散歩","🏃","🧖"]],["💼 頭を整える",["🚶 場所を変える","🎯","📥","✍️","🧹"]],["🍽 ごはん・そのほか",["🍲","🛍"]]];
+function optGrpOf(k){ var s = ybShowK(k); for(var g=0;g<OPT_GRP.length;g++){ for(var j=0;j<OPT_GRP[g][1].length;j++){ if(s.indexOf(OPT_GRP[g][1][j]) === 0) return g; } } return OPT_GRP.length; }
 function optTop(scn){
   var A = ybOpts(), out = [];
   (OPT_TOP[scn] || []).forEach(function(p){ for(var i=0;i<A.length;i++){ if(ybShowK(A[i]).indexOf(p) === 0 && out.indexOf(i) < 0){ out.push(i); break; } } });
@@ -12178,7 +12255,14 @@ function optBtns(ctx, c){
   var rest = []; for(var i=0;i<A.length;i++) if(top.indexOf(i) < 0) rest.push(i);
   if(rest.length){
     if(!scWaitMore) h += '<button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=true;render()">⋯ ほか（'+rest.length+'）</button>';
-    else { h += '<div style="margin-top:6px;opacity:.92">'; rest.forEach(function(i){ h += b(i); }); h += '</div><button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=false;render()">畳む</button>'; }
+    else {   /* v151: 種類ごとに小さなボタンを横に並べる */
+      var chip = function(i){ var k = A[i], mm = ybMinOf(k); return '<button class="btn ghost" style="display:inline-block;width:auto;margin:0 6px 6px 0;padding:6px 10px;font-size:13px" onclick="optGoI('+i+',\''+ctx+'\')">'+esc(ybShowK(k))+(ybSetOf(k)?' ▶':'')+(mm && ctx !== "wait" ? '<span style="font-size:11px;color:#8ea3b8;margin-left:4px">'+mm+'分</span>' : '')+'</button>'; };
+      h += '<div style="margin-top:6px">';
+      for(var g=0; g<=OPT_GRP.length; g++){
+        var L = rest.filter(function(i){ return optGrpOf(A[i]) === g; }); if(!L.length) continue;
+        h += '<div style="font-size:12px;color:#8ea3b8;margin:4px 0 4px">'+(g < OPT_GRP.length ? OPT_GRP[g][0] : '✏️ 自分で足したもの')+'</div><div>'+L.map(chip).join('')+'</div>';
+      }
+      h += '</div><button class="btn link" style="padding:6px;font-size:12px" onclick="scWaitMore=false;render()">畳む</button>'; }
   }
   h += '<button class="btn link" style="padding:4px;font-size:12px" onclick="go(\'ybedit\')">✏️ 候補を直す（③・⏳・🌙 で同じ一覧）</button>';
   return h;
@@ -12294,7 +12378,7 @@ function nsNext(){
 function nsKidOn(){ var v = nsCfg().kid[olDay()]; return v !== false; }
 function nsKid(v){ nsCfg().kid[olDay()] = !!v; save(); render(); }
 function nsStart(id){ if(id === "nsEve" && !nsKidOn() && setOf("nsEveOff")) id = "nsEveOff"; nsMore = false; scRunSet(id); }
-function nsPreview(s){ return (s.steps||[]).slice(0,3).map(function(x){ return String(x).split("|")[1] || ""; }).map(function(x){ return x.replace(/\s*🤐\s*$/,"").replace(/（.*$/,"").slice(0,18); }).join(" → "); }
+function nsPreview(s){ return (s.steps||[]).slice(0,3).map(function(x){ return String(x).split("|")[1] || ""; }).map(function(x){ return itPlain(x).replace(/（.*$/,"").slice(0,18); }).join(" → "); }
 function nsCard(){
   if(view !== "home" || curId) return "";
   var o = nsNext(), h = '';
@@ -12353,6 +12437,56 @@ function zwHtml(cur){
      + '</div>';
   return h;
 }
+
+/* ===== v155（2026-12-02 日次ノート 🤖 AIへ 12/01 20:04「チェックリスト方式の部分は特定のセットの中に時間を入れたらタイマーが起動するようにして欲しい。
+   例えば仕上げ磨きの前に子供達に磨かせる時間のセットなど」→ 個人秘書の見回り代行 → B.M.C.）=====
+   ⏱ 項目タイマー：順番だけのセット（checkOnly）で、項目の文に「⏱」があるとき、その項目に来たら
+   その項目の分・秒（編集画面の時間）でタイマーが自動で始まる。終わったら音3回・次へは自分で（自動で進まない）。
+   ⏹ 止める／↻ もう一度 あり。画面を開いているあいだだけ鳴る（iPhone のタイマーへは渡さない）。
+   編集画面：順番だけのセットの各項目に「⏱ タイマー：オン／オフ」（押すと文の最後に ⏱ を付け外し）。 */
+var itEnd = 0, itSaid = true, itStep = -1, itRun = null, itAt = 0, itOff = false;
+function itHas(t){ return String(t||"").indexOf("⏱") >= 0; }
+function itPlain(t){ return String(t||"").replace(/\s*⏱\uFE0F?/g, "").replace(/\s*🤐\s*$/, "").trim(); }
+function itSecOf(cur){ return Math.max(10, parseInt(cur && cur.sec, 10) || 60); }
+function itStart(sec){ itEnd = Date.now() + sec*1000; itSaid = false; itStep = curStep; itRun = curId; itAt = Date.now(); itOff = false; }
+function itGo(sec){ itStart(sec); render(); }
+function itStop(){ itEnd = 0; itSaid = true; itOff = true; render(); }
+function itTick(){
+  if(!itEnd || itSaid || Date.now() < itEnd) return;
+  itSaid = true;
+  try{ chimeStep(); setTimeout(function(){ try{ chimeStep(); }catch(e){} }, 450); setTimeout(function(){ try{ chimeStep(); }catch(e){} }, 900); }catch(e){}
+}
+function itHtml(cur){
+  var s = setOf(curId) || {};
+  if(!cur || !s.checkOnly || !itHas(cur.text)) return "";
+  var sec = itSecOf(cur), now = Date.now();
+  var same = (itStep === curStep && itRun === curId && now - itAt < sec*1000 + 3600000);
+  if(!same && !doneSet[curStep]) itStart(sec);   /* この項目に来たら自動で始める（済みの項目に戻ったときは始めない） */
+  else if(!same){ itEnd = 0; itSaid = true; itStep = curStep; itRun = curId; itAt = now; itOff = true; }
+  var h = '<div style="margin-top:8px;font-size:13px;color:#e0a86a">⏱ タイマー（'+durLabel(sec)+'）</div>';
+  if(itEnd && now < itEnd){
+    h += '<div style="font-size:30px;font-weight:700;margin:4px 0">あと '+mmss(Math.ceil((itEnd-now)/1000))+'</div>'
+       + '<button class="btn link" style="padding:4px;font-size:12px" onclick="itStop()">⏹ 止める</button>';
+    return h;
+  }
+  if(itEnd && now >= itEnd){
+    itTick();
+    h += '<div style="font-size:15px;color:#c9e2c4;margin:4px 0">⏱ 時間です。次へは自分のタイミングで。</div>';
+  }else if(itOff){
+    h += '<div style="font-size:12.5px;color:#8ea3b8;margin:4px 0">タイマーは止めています。</div>';
+  }
+  h += '<button class="btn ghost" style="margin-top:4px" onclick="itGo('+sec+')">↻ もう一度 '+durLabel(sec)+'</button>';
+  return h;
+}
+function itTog(id, i){
+  collect();
+  var s = setOf(id); if(!s || !s.steps || s.steps[i] == null) return;
+  var p = parseStep(s.steps[i]);
+  var t = itHas(p.text) ? itPlainKeepZw(p.text) : (String(p.text).replace(/\s*🤐\s*$/, "") + " ⏱" + (/🤐\s*$/.test(p.text) ? " 🤐" : ""));
+  s.steps[i] = joinStep(p.sec, t, p.say, p.app);
+  armed = null; save(); render();
+}
+function itPlainKeepZw(t){ return String(t||"").replace(/\s*⏱\uFE0F?/g, "").trim(); }
 
 /* ✏️ 候補を直す（1行に1つ） */
 function viewYbEdit(){
