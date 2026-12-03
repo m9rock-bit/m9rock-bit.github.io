@@ -1891,7 +1891,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v163 ・ 2026-12-03";
+var APPVER = "切り替えルーティン v164 ・ 2026-12-03";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -7994,9 +7994,14 @@ function askPickHtml(list, today, mk){
       var e = ftEnvOf(x).map(function(k){ return ENV_LB[k].split(" ")[0]; }).join("");
       var att = 'data-g="'+gr.g+'" data-more="'+(more?1:0)+'" data-on="'+(on?1:0)+'" data-t="'+esc(String(x.t||"").toLowerCase())+'"';
       if(mk){ h += mk(x, i, att, show, e); return; }   /* v112: 計画の画面は自分の形で描く */
-      h += '<button class="btn ghost ftpick" '+att+' style="margin-top:6px;text-align:left'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+(show?'':';display:none')+'" onclick="askSel('+i+')">'
+      /* v164（2026-12-03 個人秘書チャット「集中ブロックの冒頭で、タスクを選ぶときに、タスク自体を整理できるようにしてほしい」）:
+         各行の右に 🗂。押すとその行の下に、いつもの 🗂 整理（✅ 完了・📅 明日〜日付・💤 Someday・🗑️ 不要・🌐 環境・✏️ 名前・▶ 最初の5分 など）が開く。op は今までと同じ。 */
+      h += '<div class="ftpick" '+att+' style="margin-top:6px'+(show?'':';display:none')+'"><div style="display:flex;gap:6px;align-items:stretch">'
+         + '<button class="btn ghost" style="margin-top:0;flex:1 1 auto;min-width:0;text-align:left'+(on?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="askSel('+i+')">'
          + (on ? '✔ ' : '') + (x.parent ? '↳ ' : '') + (ftIsAI(x) ? '🤖 ' : x.k==="P" ? '🏠 ' : x.k==="U" ? '📥 ' : '') + esc(x.t)
-         + ((x.d && x.d < today) ? ' <small>🔴'+esc(x.d.slice(5))+'</small>' : '') + (e ? ' <small>'+e+'</small>' : '') + '</button>';
+         + ((x.d && x.d < today) ? ' <small>🔴'+esc(x.d.slice(5))+'</small>' : '') + (e ? ' <small>'+e+'</small>' : '') + '</button>'
+         + '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 12px'+((fOrg && fOrgTgt===i)?';border:1px solid #6a8fa8':'')+'" onclick="askOrg('+i+')">🗂</button></div>'
+         + ((fOrg && fOrgTgt === i) ? fOrgHtml() : '') + '</div>';
     });
     if(gr.L.length > 3){
       h += '<button class="btn link ftmorebtn" style="margin-top:4px'+(q?';display:none':'')+'" onclick="askOpen(\''+gr.g+'\')">'
@@ -8005,6 +8010,8 @@ function askPickHtml(list, today, mk){
   });
   return h;
 }
+var fOrgPick = false;   /* v164: 選ぶ一覧の 🗂 から開いた整理か（見出しを「🗂」にするため） */
+function askOrg(i){ var same = (fOrg && fOrgTgt === i); fCloseAll(); if(!same){ fOrgTgt = i; fOrg = "menu"; fOrgPick = true; } render(); }
 function askSel(i){
   var e1 = document.getElementById("ask_text"), keep = e1 ? e1.value : "";
   fAskSel = (fAskSel === i) ? -1 : i;
@@ -8468,7 +8475,7 @@ function planGo(){
   save();
 }
 var planEditI = -1, planSetsOpen = false;
-function planEditTog(i){ planEditI = (planEditI === i) ? -1 : i; render(); }
+function planEditTog(i){ planEditI = (planEditI === i) ? -1 : i; askOrg(i); }   /* v164: ⋯ で 🗂 整理（✅・📅・💤・🗑️・🌐・✏️ など）を開く */
 function viewFocusPlan(){
   ftInit();
   var p = planInit(), cap = planCapSec(), used = planUsedSec(), over = cap > 0 && used > cap;
@@ -8521,11 +8528,7 @@ function viewFocusPlan(){
         + (inN ? ' <small style="color:#e0a86a">✔ 計画に'+(inN>1?inN+'回':'')+'</small>' : '') + '</div>'
         + '<div style="display:flex;gap:6px">' + [10,15,25].map(function(m){ return '<button class="btn ghost" style="margin-top:0;flex:1 1 0;padding:7px 4px" onclick="planAdd('+i+','+m+')">＋'+m+'分</button>'; }).join('')
         + '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:7px 10px" onclick="planEditTog('+i+')">⋯</button></div>'
-        + (ed ? '<div class="row">'
-          + '<button class="btn ghost" style="margin-top:6px" onclick="ftActI('+i+',\'rename\')">✏️ 名前</button>'
-          + '<button class="btn ghost" style="margin-top:6px" onclick="ftActI('+i+',\'due\')">📅 日付</button>'
-          + '<button class="btn ghost" style="margin-top:6px" onclick="ftActI('+i+',\'drop\')">🗑️ 不要</button>'
-          + '</div>' : '')
+        + ((fOrg && fOrgTgt === i) ? '<div style="margin-top:6px">' + fOrgHtml() + '</div>' : '')
         + '</div>';
     });
   }else{
@@ -8940,7 +8943,7 @@ function fMoreWrap(tail){
   if(!fMoreOpen) return '<button class="btn link" style="opacity:.85" onclick="fMoreOpen=true;render()">▸ ほかの操作（一時停止・タイマー・呼吸・ひと息・ここで終える）</button>';
   return '<button class="btn link" style="opacity:.85" onclick="fMoreOpen=false;render()">▾ ほかの操作をたたむ</button>' + tail;   /* v134: ＋ タスクは見通しの上へ */
 }
-function fCloseAll(){ fOrg = null; fOrgTgt = null; fSplitUI = null; aiPick = false; fAddUI = null; }
+function fCloseAll(){ fOrg = null; fOrgTgt = null; fSplitUI = null; aiPick = false; fAddUI = null; fOrgPick = false; }
 function fOrgToggle(){ var o = fOrg; fCloseAll(); fOrg = o ? null : "menu"; render(); }
 function fAiOpen(){ var o = aiPick; fCloseAll(); if(!o){ aiPick = true; aiKindSel = null; var c = ftCur(); aiTaskSel = c ? c.t : (aiTask || null); } render(); }
 /* ---- 🤖 AIに投げた ---- */
@@ -9181,7 +9184,7 @@ function fOrgHtml(){
   var x = fOrgX(); if(!fOrg) return ''; if(!x){ fOrg = null; return ''; }
   if(x.local) return '<div class="card" style="padding:10px 12px">'+ftPanel()+'<button class="btn link" onclick="fOrg=null;render()">閉じる</button></div>';
   var b = function(l, k){ return '<button class="btn ghost" style="margin-top:0;flex:1 1 30%;min-width:30%;padding:9px 4px;font-size:14px" onclick="fOrgDo(\''+k+'\')">'+l+'</button>'; };
-  var h = '<div class="card" style="padding:10px 12px;border-color:#6a8fa8"><label style="margin-top:0">'+(fOrgTgt !== null ? '＋ 足した' : '🗂 ')+'「'+esc(x.t)+'」を整理</label>';
+  var h = '<div class="card" style="padding:10px 12px;border-color:#6a8fa8"><label style="margin-top:0">'+((fOrgTgt !== null && !fOrgPick) ? '＋ 足した' : '🗂 ')+'「'+esc(x.t)+'」を整理</label>';
   if(fOrg === "parent"){
     var L = ftOpenList().filter(function(y){ return y !== x && y.parent !== x.t; });
     L.sort(function(a, c){ return (fKidsOf(c) - fKidsOf(a)) || ((/📦/.test(c.t)?1:0) - (/📦/.test(a.t)?1:0)); });
