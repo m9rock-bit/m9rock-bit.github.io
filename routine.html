@@ -1011,6 +1011,7 @@ try{
     if(p.mig145===true) DB.mig145 = true;
     if(p.mig147===true) DB.mig147 = true;
     if(p.mig152===true) DB.mig152 = true;   /* v152 */
+    if(p.mig159===true){ DB.mig159 = true; DB.mig159to = Array.isArray(p.mig159to) ? p.mig159to : []; }   /* v159: 🧹 を一度だけ足した印（★読み戻し） */
     if(p.enTitles===false) DB.enTitles = false;   /* v149: タイトルの英語表示（既定オン・オフにしたときだけ持つ） */   /* v147: 候補の ✂️ 今日の線を引く → 📥 Reset に置き換えた印 */   /* v145: 場面のセット・候補の一覧を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.nsc && typeof p.nsc==="object") DB.nsc = p.nsc;   /* v145: ▶ 次の場面の時間帯と 👶 の日ごとのオン／オフ */   /* v128: 🌙 夕食のあと を一度だけ差し込んだ印（★無いと消しても戻る） */
     if(p.scSceneOv && typeof p.scSceneOv==="object") DB.scSceneOv = p.scSceneOv;   /* v128: ⏳ の「仕事中／家」の切り替え（その日だけ） */
@@ -1268,6 +1269,22 @@ if(Array.isArray(DB.ybOpts) && DB.ybOpts.some(function(k){ return k === "📥 �
 }
 /* v150: 候補の名前に書いた「15分」「15〜20分」を名前から外し、DB.ybMin（名前→分）へ移す（一度だけ）。以後は ✏️ 候補を直す の ⏱ で変える。 */
 /* v152（12/01 個人秘書チャット「呼吸法と一息は同じなので一息だけにして」）: 候補の一覧から 🌬️ 呼吸法 を一度だけ外す。以後は編集した内容が正。 */
+/* v159（2026-12-03 見回り代行・B.M.C. 指示_2026-12-03 お願い2）: 土日のセットに「🧹 今日の掃除を選ぶ」を一度だけ足す。
+   足す先＝タグに「休日」か「土日」があり、名前に「朝」が入るセット（土日の朝リセット等）。末尾に1項目。
+   ★見つからなければ何も足さない（⚙ →「🌾 よはく／やることリスト」に1行出る）。以後は編集・削除した内容が正（v50 の教訓）。 */
+if(!DB.mig159){
+  DB.mig159 = true; DB.mig159to = [];
+  (DB.sets||[]).forEach(function(s){
+    if(!Array.isArray(s.steps)) return;
+    var tg = String(s.tags||"").split(/[,、，\s]+/);
+    if(!(tg.indexOf("休日")>=0 || tg.indexOf("土日")>=0)) return;
+    if(String(s.name||"").indexOf("朝") < 0) return;
+    if(s.steps.some(function(x){ return /🧹\s*今日の掃除を選ぶ/.test(String(x)); })) return;   /* ★BL_CLEAN_* はまだ定義前なので文字で書く */
+    s.steps.push("60|🧹 今日の掃除を選ぶ（家のこと から1つ）");
+    DB.mig159to.push(String(s.name||""));
+  });
+  save();
+}
 if(!DB.mig152){
   DB.mig152 = true;
   if(Array.isArray(DB.ybOpts)) DB.ybOpts = DB.ybOpts.filter(function(k){ return !/^🌬️?\s*呼吸法/.test(ybShowK(k)); });
@@ -1619,6 +1636,23 @@ function parkFinish(i){
      書き出しファイルを読み、`#list=` 付きでこのページを開き直して渡す。 */
 var BL_DEF_MIN = 15;     /* 目安分が空の候補の既定（仕様書 Q2・ご承認） */
 var BL_OLD_DAY = 3;      /* これより古い取り込みは「古いかも」と1行出す */
+/* v159（指示_2026-12-03 お願い2）: 項目の文に「🧹 今日の掃除を選ぶ」がある項目に来たら、✅ やること のうち
+   ジャンル「家のこと」だけを候補に出す（新しい仕組みは作らない＝📋 の差し込みの絞り込み版）。 */
+var BL_CLEAN_TXT = "🧹 今日の掃除を選ぶ（家のこと から1つ）";
+var BL_CLEAN_RE  = /🧹\s*今日の掃除を選ぶ/;
+var BL_CLEAN_G   = "家のこと";
+var blGenre = "";        /* "" ＝絞り込みなし／"家のこと"＝🧹 から開いた */
+var blAtTop = false;     /* v159: 上の操作の並びの 📋 から開いたら、選ぶ画面をその直下に出す */
+var blDrawnTop = false;  /* この描画で上に出したか（下で二重に出さない） */
+function blCurStep(){
+  if(!curId) return null;
+  var s0 = (typeof setOf==="function") ? setOf(curId) : null; if(!s0) return null;
+  var st = stepsOf(s0);
+  return (curStep < st.length) ? st[curStep] : null;
+}
+function blCleanNow(){ var c = blCurStep(); return !!(c && BL_CLEAN_RE.test(String(c.text||""))); }
+function blTop(){ blAtTop = true; if(!blAsk && !blOn()) blOpen(); else render(); }
+function blBottom(){ if(blDrawnTop){ blDrawnTop = false; return ""; } return blUI(); }
 var blMsg = "";
 function blItems(){ return Array.isArray(DB.blist) ? DB.blist : []; }
 function blOf(k){ return blItems().filter(function(x){ return x.k===k; }); }
@@ -1709,21 +1743,24 @@ function blOpen(){
   var hr = new Date().getHours();
   /* 夜（20時以降・明け方まで）は 🌾 よはく を先に開く（仕様書 Q1・ご承認） */
   blAsk = (!blItems().length) ? "kind" : ((hr>=20 || hr<4) ? "breather" : "kind");
+  blGenre = "";
+  if(blItems().length && blCleanNow()){ blAsk = "task"; blGenre = BL_CLEAN_G; }   /* v159: 🧹 の項目では 家のこと だけ */
   render();
 }
-function blKindGo(k){ blAsk = k; render(); }
-function blClose(){ blAsk = ""; render(); }
+function blKindGo(k){ blAsk = k; blGenre = ""; render(); }
+function blClose(){ blAsk = ""; blGenre = ""; blAtTop = false; render(); }
 function blGo(i, min){
   var it = blItems()[i]; if(!it || !curId) return;
   unlockAudio();              /* 押した操作の中で音を開通させる（v11と同じ理由） */
-  blAsk = "";
+  var _cl = !!blGenre;        /* v159: 🧹 から選んだか（記録に印を残す） */
+  blAsk = ""; blGenre = "";
   commitSeg();                /* ここまでの分をその項目に残す（戻ったら続きから） */
   var m = min || it.m || BL_DEF_MIN;
   blEndAt = Date.now() + m*60000;
   blName = it.n;
   blTaken++;
   guideDrift();   /* v55: 時計が止まるので、渡した案内はずれる */
-  blDone.push((it.k==="breather" ? "🌾 " : "✅ ") + it.n + "・" + m + "分");
+  blDone.push((_cl ? "🧹 " : "") + (it.k==="breather" ? "🌾 " : "✅ ") + it.n + "・" + m + "分");   /* v159: 🧹 の印（段階1の数え方） */
   saveRun();
   render();
   awayClear();                /* 離席中に鳴らせる本数は1本（v37・v41と同じ） */
@@ -1731,7 +1768,7 @@ function blGo(i, min){
 }
 function blEnd(){
   if(!blOn()) return;
-  blEndAt = 0; blName = "";
+  blEndAt = 0; blName = ""; blAtTop = false;
   var s0 = setOf(curId);
   if(!(s0 && s0.auto)) stepAt = Date.now();   /* 自動セットは経過から逆算するので触らない */
   saveRun();
@@ -1761,6 +1798,10 @@ function blUI(){
       h += '<button class="btn link" onclick="brkSkip()">いまはやめる（📋 に戻す）</button>';
       return h;
     }
+    if(blCleanNow() && blItems().length){
+      var _nc = blOf("task").filter(function(x){ return x.g===BL_CLEAN_G; }).length;
+      h += '<button class="btn save" style="border-color:#8fb98a" onclick="blOpen()">🧹 今日の掃除を選ぶ（家のこと '+_nc+'件）</button>';   /* v159 */
+    }else
     h += '<button class="btn ghost" style="border-color:#8fb98a;color:#c9e2c4" onclick="blOpen()">📋 いまやることを選ぶ</button>';
     if(brkArmed()){
       var ba = blItems()[foldBrkI];
@@ -1785,13 +1826,14 @@ function blUI(){
     return h;
   }
   var list = blOf(blAsk);
-  h += '<div class="iobox"><label style="margin-top:0">'+(blAsk==="breather" ? "🌾 よはく" : "✅ やること")+'</label>'
+  if(blGenre) list = list.filter(function(x){ return x.g===blGenre; });   /* v159 */
+  h += '<div class="iobox"><label style="margin-top:0">'+(blGenre ? "🧹 今日の掃除（"+esc(blGenre)+"）" : (blAsk==="breather" ? "🌾 よはく" : "✅ やること"))+'</label>'
      + '<p class="note" style="margin-top:5px">'
      + '・<b>ルーティンの時計は止まります。</b>戻ったら、いまの項目の<b>続きから</b>数えます<br>'
      + '・項目は減りません。<b>スキップにもなりません</b><br>'
      + '・何回でも押せます。<b>回数は数えていません</b></p>';
   if(!list.length){
-    h += '<p class="note">このリストは空です。Obsidian側で足してから「📋 リストを更新」を押してください。</p>';
+    h += '<p class="note">'+(blGenre ? '「'+esc(blGenre)+'」のやることがありません。今日は選ばずに次へ進んで大丈夫です。' : 'このリストは空です。Obsidian側で足してから「📋 リストを更新」を押してください。')+'</p>';
   }else{
     list.forEach(function(it){
       var i = blIdx(it), m = it.m || BL_DEF_MIN;
@@ -1809,6 +1851,9 @@ function viewBl(){
   h += '<p class="sub">実行中の画面の「📋 いまやることを選ぶ」に出る候補です。'
      + '<b>中身の入力はObsidian側です。</b>このアプリでは足したり直したりしません。</p>';
   if(blMsg) h += '<div class="hint">'+esc(blMsg)+'</div>';
+  /* v159: 🧹 今日の掃除を選ぶ を足した先（一度だけ・見つからなければその旨） */
+  h += '<p class="note">🧹 <b>今日の掃除を選ぶ</b>：'+((DB.mig159to||[]).length ? '「'+esc(DB.mig159to.join('」「'))+'」の最後に1項目足しました。' : '足す先の土日のセット（タグ「休日」か「土日」・名前に「朝」）が見つかりませんでした。')
+     + 'どのセットでも、項目の文に「🧹 今日の掃除を選ぶ」と書けば、その項目で「家のこと」だけが候補に出ます。</p>';
   var n = blItems().length;
   h += '<div class="card"><label style="margin-top:0">いま持っているもの</label>'
      + '<p class="note" style="margin-top:5px">🌾 よはく '+blOf("breather").length+'件 ／ ✅ やること '+blOf("task").length+'件'
@@ -1846,7 +1891,7 @@ function parkBtn(){
 
 /* --- 状態 --- */
 /* v27: 版の表示（ホーム最下部）。中身を変えたら、ここも必ず上げる。 */
-var APPVER = "切り替えルーティン v157 ・ 2026-12-02";
+var APPVER = "切り替えルーティン v163 ・ 2026-12-03";
 /* v133（2026-11-26 提案_2026-11-25_2 回答「アを前提にしつつ、メモを書くは不要」・見回り代行）:
    🎯 集中ブロックの 📝 メモ ボタン（実行中のタスク欄・🗂 整理）を隠す。ftAct('memo') と op:"memo" の仕組みは残す（☀️・🚃 の印や 📤 の戻しで使っているため）。
    戻すときは FOCUS_MEMO_BTN を true に。 */
@@ -2020,6 +2065,18 @@ function openInput(k){ inputOpen = k; render(); setTimeout(function(){
 function closeInput(){ inputOpen = null; render(); }
 /* 250msごとの自動再描画。入力欄を開いている間だけ描き直しを止める
    （render() 自体は止めない。ボタンから呼ぶ描き直しは通す）。 */
+/* v161（2026-12-03 個人秘書チャット「ウェブサイトでアプリ画面をだすと、ボタンの反応が悪い」）:
+   実行中は250msごとに #app を丸ごと作り直すため、押してから離すまでのあいだにボタンが入れ替わると
+   クリックとして数えられなかった（PC のマウスは押している時間が長く、特に起きやすい）。
+   ① 押しているあいだ（pointerdown〜離して少し）は時計の描き直しを止める ② 中身が同じなら #app を入れ替えない。 */
+var ptrDownAt = 0, ptrUpAt = 0;
+function ptrBusy(){ var n = Date.now(); return (ptrDownAt && !ptrUpAt && n - ptrDownAt < 2000) || (ptrUpAt && n - ptrUpAt < 150); }
+try{
+  document.addEventListener("pointerdown", function(){ ptrDownAt = Date.now(); ptrUpAt = 0; }, true);
+  document.addEventListener("pointerup", function(){ ptrUpAt = Date.now(); }, true);
+  document.addEventListener("pointercancel", function(){ ptrUpAt = Date.now(); }, true);
+}catch(e){}
+var lastAppHtml = null;
 function tickRender(){
   aiCheck();   /* v86: 🤖 AIの返事を確かめるタイマー（集中の時計とは別） */
   /* v22: 実行中は10秒ごとに途中経過を控える（入力欄を開いていても止めない）。
@@ -2031,6 +2088,7 @@ function tickRender(){
      画面を開いていないあいだは鳴らない（そこはiPhone標準タイマーが受け持つ）。 */
   if(view==="run" && curId && snDue() && !snSaid){ snSaid = true; chimeWake(); }
   itTick();   /* v155: ⏱ 項目タイマーの終わりの音（入力欄を開いていても鳴らす） */
+  if(ptrBusy()) return;   /* v161: 押している途中で描き直さない */
   if(inputOpen && view==="run") return;
   /* v27: テキストを打ち込む画面では描き直さない（打っている途中で消えないように）。
      セットを走らせたままホーム経由でここへ来ることがあるため、必要な保険。 */
@@ -2046,6 +2104,8 @@ function tickRender(){
      このあいだ時計は止めてあるので、描き直さなくても表示はずれない。 */
   if(fAsking && view==="focus") return;
   if(fSplitUI && fSplitUI.step==="input" && view==="focus") return;   /* v119: ✂️ 分ける の入力中は描き直さない */
+  if(fAddUI && view==="focus" && document.activeElement && document.activeElement.id==="fa_q") return;
+  if(view==="focus" && document.activeElement && document.activeElement.id==="f5_in") return;   /* v160: ▶ 最初の5分 を打っているあいだは描き直さない */   /* v158: 🔍 タスクを探す に打っているあいだは描き直さない（離れたら fAddUI.q から戻す） */
   if(view==="focusPlan" && document.activeElement && document.activeElement.id==="ask_q") return;   /* v112 */
   if(view==="sc") return;   /* v97: 🕞 は入力欄がある画面。描き直すと打った文字が消える */
   if(view==="dn") return;   /* v145: 🍲 の入力欄 */
@@ -3600,7 +3660,7 @@ function start(id, fromIndex, mode){   /* v38: mode = "rest" | "joy"（省略時
 function stop(){ mediaAudio(false);   /* v57 */ brPick = {}; brAsk = -1; brLastPh = "";   /* v58 */ awayClear();   /* v35 */ snClear(); snAsk=false;   /* v37 */ clearRun(); if(tick) clearInterval(tick); tick=null; startAt=0; curId=null; doneSet={}; curStep=0; runIdx=null; autoPaused=false; pauseAt=0; autoFinished=false; stepAt=0; stepExtra={}; runTimes={}; stepAcc={}; inputOpen=null; autoShift=0; autoUndo=null;   /* v73 */ foldOn=false; foldAsking=false; foldRest="";
   foldMode=""; joyName=""; joyMin=JOY_MIN_DEF; joyFeel=""; joyNote=""; joyPend=""; joyPendMin=JOY_MIN_DEF; modePick="";
   joyAsk=false; joyAt=0; joyTaken=0;
-  blAsk=""; blEndAt=0; blName=""; blTaken=0; blDone=[];
+  blAsk=""; blEndAt=0; blName=""; blTaken=0; blDone=[]; blGenre=""; blAtTop=false; blDrawnTop=false;   /* v159 */
   foldBrkI=-1; foldBrkM=0; foldBrkUsed=false; brkPendI=-1; brkPendM=0;
   guideOn=false; guideOff=false; aEdit=false; aEditI=-1; tapPaused=false; fSetRun=null; }   /* v38 / v41 / v44 / v54 / v55 / v78 */
 
@@ -4872,7 +4932,8 @@ function render(){
     if(_f && _f.stale && new Date().getHours() < 12 && ((HOME_SIMPLE && view==="home") || (RUN_SIMPLE && view==="run"))) h = '<p style="margin:0 0 8px"><button class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" onclick="ftFromClip()">📋 取り込む</button></p>' + h;
     else if(_f && _f.stale && new Date().getHours() < 12) h = '<p style="margin:0 0 8px;color:#e8c99a;font-size:12.5px;line-height:1.7">📋 今日のタスク一覧はまだ取り込んでいません（✂️ 今日の線・🎯 で使います）　<a class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" href="'+esc(lnSendUri())+'">Obsidianでコピー</a>　<button class="btn link" style="padding:0;width:auto;display:inline;font-size:12.5px" onclick="ftFromClip()">📋 取り込む</button></p>' + h;
   }
-  document.getElementById("app").innerHTML = h;
+  var _app = document.getElementById("app");
+  if(h !== lastAppHtml || _app.innerHTML === ""){ _app.innerHTML = h; lastAppHtml = h; }   /* v161: 同じ中身なら入れ替えない */
   /* v153（12/01 個人秘書チャット「英語のタイトルを元に戻して。Reset はそのまま」）: 英語表示（v149）をやめた。enTitles と表 EN_T は使わずに残す。 */
   foldNotes();   /* v40 */
   fbLeaveBusy();   /* v59 */
@@ -5877,7 +5938,7 @@ function viewRun(){
     /* v45（2026-09-21 ご指摘「実行中に📋が見当たらない」）: v44では画面の
        いちばん下に置いていた。**手が空いた瞬間に押すもの**なので、v26で
        🛟・🧸 を上へ移したのと同じ理由で、ここ（スキップの直下）へ移した。 */
-    h += blUI();
+    h += blBottom();   /* v159: 上に出したときは出さない */
     /* v34の確認パネルは v38 で view="mode"（viewMode）へ移した。実行中から押しても
        ホームから押しても、確認の文言が1か所になるようにするため。ここには残さない。 */
     var ap = appOf(cur);
@@ -6076,9 +6137,13 @@ function emUIc(){
   if(breatherSet()) b.push(btn('🍵','ひと息','#8fa86a','breatherGo()'));
   var _mb = mealUri(MEAL.cmdLog); if(_mb) b.push(btn('🍽️','記録','#a08fb9',"openUrl('"+_mb+"')"));
   b.push(btn('📥','タスク','#c49a6a','runTkOpen()'));
+  /* v159（指示_2026-12-03 お願い1・3）: 取り込みリストから「選ぶ」口を上の並びへ。📥 は新しく作る口・📋 は選ぶ口。 */
+  if(blCan() || blOn()) b.push(btn(blCleanNow() ? '🧹' : '📋', blCleanNow() ? '掃除' : '選ぶ', '#8fb98a', 'blTop()'));
   var _mc = mealUri(MEAL.cmdClose); if(_mc) b.push(btn('📝','閉じる','#7a9ec4',"openUrl('"+_mc+"')"));
   var h = '<div class="row emrow" style="margin-top:9px;gap:5px;flex-wrap:nowrap">'+b.join("")+'</div>';
   if(inputOpen === "task") h += runTkHtml();
+  blDrawnTop = false;
+  if(blAtTop && (blAsk || blOn())){ h += blUI(); blDrawnTop = true; }   /* v159: 上から開いたら上に出す（下には出さない） */
   return h;
 }
 function runTkOpen(){ inputOpen = (inputOpen === "task") ? null : "task"; render(); setTimeout(function(){ var el = document.getElementById("rt_t"); if(el) el.focus(); }, 30); }
@@ -6359,7 +6424,7 @@ function viewRunAuto(s){
   /* v26（2026-09-05 ご指摘）: 自動で進むセットでも、🧸 を下まで探しに行かせない。
      「次へ ▶」「一時停止」のすぐ下に置く。 */
   h += emUI(RUN_SIMPLE);   /* v131 */ /* v58: 🧸 をやめて 🌊・🍵 に（ご依頼「いまきたと一息がセットの途中でも」） */
-  h += blUI();   /* v45: 下から「次へ ▶」の近くへ移した */
+  h += blBottom();   /* v45: 下から「次へ ▶」の近くへ移した（v159: 上に出したときは出さない） */
   /* v59（指示_2026-10-07 ①）: 自動で進むセットの ✏️ 項目を直す を、いちばん下から
      「次へ ▶」のかたまりの直下へ移した（v45 の 📋 と同じ理由）。要素は増やしていない。
      既定で畳んである挙動（v55）は変えていない。 */
@@ -6746,6 +6811,7 @@ function ftImportText(txt){
     return o1;   /* v104: i＝📥 Inbox の印・tags（Task Sorter が送るようになったら使う） */   /* v100: w＝"week"（明日〜7日）／"next"（来週の月曜）／空＝今日まで */
   }).filter(function(x){ return x.t; });
   DB.focus.tasksAt = String(o.at||"");
+  tdMsg = tdImport(o);   /* v162: 今日のリストをパスで重ねる・today の受け取り */
   pinSync();   /* v130: ✂️ で決めた 📌 を、取り込んだ Obsidian の今の状態に合わせる */
   DB.focus.tasksImp = Date.now();   /* v100: 取り込んだ時刻を routine 側で持つ（✂️ で一覧の鮮度を出すため） */
   save();
@@ -6754,7 +6820,7 @@ function ftImportText(txt){
 function ftSay(n){
   ftMsg = n < 0
     ? "コピーされた中身がタスクの一覧ではありませんでした。Obsidian の Task Sorter で「🎯 routine へ今日のタスクを送る」を押してから、もう一度どうぞ。"
-    : (n + "件のタスクを取り込みました（" + (DB.focus.tasksAt||"") + " 時点）");
+    : (n + "件のタスクを取り込みました（" + (DB.focus.tasksAt||"") + " 時点）" + (tdMsg ? "。" + tdMsg : ""));
   ftMsgAt = Date.now(); render();
 }
 function ftPaste(){
@@ -6904,7 +6970,7 @@ function ftActX(x, kind, inBlock, pd){
   }
   if(kind === "done"){
     if(!confirm("「"+x.t+"」を完了にしますか？\n（Obsidian へは、ブロックの終わりにまとめて戻します）")) return;
-    ftOp({op:"done", p:x.p, t:x.t}); x.done = true; save();
+    ftOp({op:"done", p:x.p, t:x.t}); x.done = true; planForget(x.t); save();   /* v162: 完了は今日のリストから外す */
     ftMsg = "✅ 「"+x.t+"」を完了にしました"; ftMsgAt = Date.now();
     if(inBlock) ftEndSeg(); else render();
     return;
@@ -6957,7 +7023,8 @@ function ftActX(x, kind, inBlock, pd){
 function ftActLocal(x, kind, inBlock, pd){
   var msg = function(s){ ftMsg = s; ftMsgAt = Date.now(); };
   if(kind === "done" || kind === "drop"){
-    x.done = true; if(kind === "drop"){ x.dropped = true; planForget(x.t); }
+    x.done = true; planForget(x.t);   /* v162: 完了・不要とも今日のリストから外す */
+    if(kind === "drop"){ x.dropped = true; }
     save(); msg((kind==="done" ? "✅ 「" : "🗑️ 「")+x.t+"」を終えました（このブロックだけの項目なので Obsidian へは戻しません）");
     if(inBlock && kind === "done") ftEndSeg(); else render();
     return;
@@ -7033,7 +7100,7 @@ function ftStartCard(){
 function ftRetText(list){
   ftInit();
   var dt = new Date(), hm = ("0"+dt.getHours()).slice(-2)+":"+("0"+dt.getMinutes()).slice(-2);
-  var ops = (list || DB.focus.ops).map(function(o){ var c = {}; for(var k in o){ if(k !== "at") c[k] = o[k]; } return c; });
+  var ops = (list || DB.focus.ops).map(function(o){ var c = {}; for(var k in o){ if(k !== "at" || o.op === "today") c[k] = o[k]; } return c;   /* v162: today は at（いつの分か）を残す */ });
   return "\n##### " + ftYmd(dt) + " " + hm + " 🎯 集中ブロックから（" + ops.length + "件）\n```json focus-return\n" + JSON.stringify(ops) + "\n```\n";
 }
 function ftRetUri(list){
@@ -7050,7 +7117,7 @@ function ftRetUri(list){
       集中ブロックの画面の上に「📤 n」（押すとその場でこのカード）。
    ★書き出す形（```json focus-return）は変えていない。Task Sorter は同じ op を飛ばすので、もう一度送っても二重にはならない。 */
 var ftOpsOpen = false, ftSendOpen = false;
-var FT_OPLB = { add:"＋新規", done:"✅完了", split:"✂️分ける", due:"📅日付", rename:"✏️名前", drop:"🗑不要", someday:"💤Someday", tag:"🏷タグ", parent:"🔗親", env:"🌐環境", memo:"📝メモ" };
+var FT_OPLB = { add:"＋新規", done:"✅完了", split:"✂️分ける", due:"📅日付", rename:"✏️名前", drop:"🗑不要", someday:"💤Someday", tag:"🏷タグ", parent:"🔗親", env:"🌐環境", memo:"📝メモ", today:"📋今日のリスト" };
 function ftOpsSummary(ops){
   var c = {}, order = [];
   ops.forEach(function(o){ var k = o.op; if(!c[k]){ c[k] = 0; order.push(k); } c[k]++; });
@@ -7189,7 +7256,16 @@ function focusContinue(){
 var aiEnd = 0, aiFired = false, aiPick = false, aiFlashAt = 0;
 /* v88（提案_2026-11-09 ⑤）: どのタスクの返事を待っているかを紐づける（選ばなくても始められる） */
 var aiTask = "", aiTaskSel = null;
-function aiSet(m){ try{ unlockAudio(); }catch(e){} aiEnd = Date.now() + m*60000; aiFired = false; aiPick = false; aiTask = aiTaskSel || ""; aiOffer = !!(fMode === "ask" && !fAsking && !aiAway && ftCur()); render(); }
+/* v160（2026-12-03 個人秘書チャット「AIへの部分を、AI以外にもシステム連携待ちやすぐ来る返事待ちなどあるので、すこし待つ機能に」）:
+   🤖 AIに投げた → ⏳ 少し待つ。何を待つかを選べる（既定は前回のもの）。タイマー・寄り道・戻る の仕組みは v86/v93 のまま。 */
+var WAITK = { ai:["🤖","AIの返事"], sys:["🔄","システム連携"], reply:["✉️","返事・連絡"], other:["⏳","待っていること"] };
+var aiKind = "ai", aiKindSel = null;
+function waitK(k){ return WAITK[k||aiKind] || WAITK.ai; }
+function waitIc(){ return waitK()[0]; }
+function waitLb(){ return waitK()[1]; }   /* v161 からは使っていない（文言は ⏳ だけの形） */
+function waitKindDef(){ try{ var k = DB.focus && DB.focus.waitKind; return WAITK[k] ? k : "ai"; }catch(e){ return "ai"; } }
+function waitKindPick(k){ if(WAITK[k]) aiKindSel = k; render(); }
+function aiSet(m){ try{ unlockAudio(); }catch(e){} aiEnd = Date.now() + m*60000; aiFired = false; aiPick = false; aiTask = aiTaskSel || ""; aiKind = "other";   /* v161: 種類は聞かない */ aiOffer = !!(fMode === "ask" && !fAsking && !aiAway && ftCur()); render(); }
 function aiStop(){ aiEnd = 0; aiFired = false; aiPick = false; aiTask = ""; aiOffer = false; render(); }
 function aiToggle(){ aiPick = !aiPick; if(aiPick){ var c = ftCur(); aiTaskSel = c ? c.t : (aiTask || null); } render(); }
 function aiTaskPick(i){ ftInit(); var x = (i >= 0) ? DB.focus.tasks[i] : null; aiTaskSel = x ? x.t : null; render(); }
@@ -7200,7 +7276,7 @@ function aiCheck(){
     aiFired = true; aiFlashAt = now;
     try{ fChime(false); }catch(e){}
     try{ flashScreen(); }catch(e){}
-    try{ notifyNow("🤖 AIの返事を確かめる時間です", (aiTask ? "「"+aiTask+"」の返事。" : "") + "集中ブロックの画面で、押して止めてください。"); }catch(e){}
+    try{ notifyNow("⏳ 待っていたものを確かめる時間です", (aiTask ? "「"+aiTask+"」。" : "") + "集中ブロックの画面で、押して止めてください。"); }catch(e){}
     render(); return;
   }
   if(aiFired && now - aiFlashAt > 2500){ aiFlashAt = now; try{ flashScreen(); }catch(e){} }
@@ -7270,7 +7346,7 @@ function aiSwitchGo(i){
   aiOffer = false;
   fFitCap(fSeg+1);
   fFlash = Date.now();
-  ftMsg = "🔀 「"+x.t+"」へ移りました。AIの返事の時間が来たら「"+lab+"」に戻ります（戻ってから "+Math.max(1, Math.round((fSegs[fSeg+1]||0)/60))+"分）";
+  ftMsg = "🔀 「"+x.t+"」へ移りました。時間が来たら「"+lab+"」に戻ります（戻ってから "+Math.max(1, Math.round((fSegs[fSeg+1]||0)/60))+"分）";
   ftMsgAt = Date.now();
   render();
 }
@@ -7284,7 +7360,7 @@ function aiReturn(){
   if(fPlanned && saved >= 30) fSegs[aiAway.r] += saved;
   fFitCap(aiAway.r);
   fSeg = aiAway.r; fFlash = Date.now();
-  ftMsg = "↩ 「"+aiAway.t+"」に戻りました。AIの返事を確かめてください。"; ftMsgAt = Date.now();
+  ftMsg = "↩ 「"+aiAway.t+"」に戻りました。待っていたものを確かめてください。"; ftMsgAt = Date.now();
   aiAway = null;
   aiStop();
 }
@@ -7293,14 +7369,14 @@ function aiAwayHtml(){
   if(fMode !== "ask" || fDone || fAsking || fSeg > aiAway.d){ aiAway = null; return ""; }
   if(fSeg !== aiAway.d) return "";
   var lab = esc(aiAway.t);
-  if(aiFired) return '<button class="btn big" style="background:#e0a86a;color:#1a1a1a" onclick="aiReturn()">↩ 「'+lab+'」に戻る（AIの返事を確かめる）</button>'
+  if(aiFired) return '<button class="btn big" style="background:#e0a86a;color:#1a1a1a" onclick="aiReturn()">↩ 「'+lab+'」に戻る（待っていたものを確かめる）</button>'
     + '<button class="btn ghost" onclick="aiStop()">もう少しこのまま（合図だけ止める）</button>';
   if(aiEnd) return '<div class="hint" style="text-align:center">🔀 寄り道中 ・ あと '+Math.max(1, Math.ceil((aiEnd - Date.now())/60000))+'分で「'+lab+'」に戻る合図　<a href="javascript:void(0)" onclick="aiReturn()">いま戻る</a></div>';
   return '<button class="btn ghost" onclick="aiReturn()">↩ 「'+lab+'」に戻る</button>';
 }
 function aiOfferHtml(){
   var cur = ftCur(), L = ftOpenList().filter(function(x){ return x !== cur; }).slice(0, 12);
-  var h = '<div class="card" style="border-color:#e0a86a"><div style="font-weight:700;line-height:1.5">🤖 '+(aiTask ? '「'+esc(aiTask)+'」の' : '')+'返事を待つあいだ、別のタスクに移りますか？</div>'
+  var h = '<div class="card" style="border-color:#e0a86a"><div style="font-weight:700;line-height:1.5">⏳ '+(aiTask ? '「'+esc(aiTask)+'」で' : '')+'待つあいだ、別のタスクに移りますか？</div>'
     + '<p class="note" style="margin:4px 0 6px">あと '+Math.max(1, Math.ceil((aiEnd - Date.now())/60000))+'分で合図。合図が来たら「'+esc(cur.t)+'」に戻れます（いまの残りの時間はそのまま持って戻ります）。</p>';
   if(L.length){
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px">' + L.map(function(x){ var i = DB.focus.tasks.indexOf(x);
@@ -7312,14 +7388,14 @@ function aiOfferHtml(){
 }
 function aiBanner(){
   var away = aiAwayHtml(); if(away) return away;
-  if(aiFired) return '<button class="btn big" style="background:#e0a86a;color:#1a1a1a" onclick="aiStop()">🤖 '+(aiTask ? '「'+esc(aiTask)+'」の' : '')+'AIの返事を確かめる時間です（押して止める）</button>';
-  if(aiEnd) return '<div class="hint" style="text-align:center">🤖 '+(aiTask ? '「'+esc(aiTask)+'」 ' : '')+'あと '+Math.max(1, Math.ceil((aiEnd - Date.now())/60000))+'分　<a href="javascript:void(0)" onclick="aiStop()">取り消す</a></div>';
+  if(aiFired) return '<button class="btn big" style="background:#e0a86a;color:#1a1a1a" onclick="aiStop()">⏳ '+(aiTask ? '「'+esc(aiTask)+'」で' : '')+'待っていたものを確かめる時間です（押して止める）</button>';
+  if(aiEnd) return '<div class="hint" style="text-align:center">⏳ 待ち '+(aiTask ? '「'+esc(aiTask)+'」 ' : '')+'あと '+Math.max(1, Math.ceil((aiEnd - Date.now())/60000))+'分　<a href="javascript:void(0)" onclick="aiStop()">取り消す</a></div>';
   return "";
 }
 function aiButton(){
   if(aiOffer && aiEnd && !aiFired && ftCur() && !fOver) return aiOfferHtml();
   if(aiAway && fSeg === aiAway.d) return "";
-  var h = '<button class="btn ghost" onclick="aiToggle()">🤖 AIの返事を確かめる'+((aiEnd && !aiFired) ? '（選び直す）' : '')+'</button>';
+  var h = '<button class="btn ghost" onclick="aiToggle()">⏳ 少し待つ'+((aiEnd && !aiFired) ? '（選び直す）' : '')+'</button>';
   if(aiPick){
     var L = ftOpenList().slice(0, 12);
     if(L.length){
@@ -8196,6 +8272,7 @@ function focusReset(){
   fPlanned=false;          /* v88 */
   fOver=false; fClosed=[];  /* v89 */
   fReFrom=false;            /* v152 */
+  fTd=false;               /* v162 */
 }
 function logFocus(){
   var rec = { t:fStart, id:"focus", icon:"🎯",
@@ -8211,6 +8288,7 @@ function logFocus(){
     DB.log[fIdx] = rec;
   }
   save();
+  tdAfterBlock();   /* v162: 今日のリストに使った分を残す */
 }
 /* v12: 休憩の画面から、選んだルーティンを始める。
    集中ブロックはこの時点で終わって記録済みなので、片づけてから始める。 */
@@ -8248,13 +8326,88 @@ function planSetUntil(v){ var p = planInit(); p.until = String(v||""); if(p.unti
 function planSetCap(m){ var p = planInit(); p.cap = m; p.until = ""; save(); render(); }
 function planCapAsk(){ var r = prompt("枠は何分ですか（数字だけ）", String(planInit().cap || 60)); if(r === null) return; var m = parseInt(String(r).replace(/[^\d]/g,""), 10); if(m > 0) planSetCap(m); }
 function planTaskOf(t){ ftInit(); for(var i=0;i<DB.focus.tasks.length;i++){ var x = DB.focus.tasks[i]; if(x.t === t && !x.done) return x; } return null; }
-function planAdd(i, m){ ftInit(); var x = DB.focus.tasks[i]; if(!x || x.done) return; planInit().items.push({ t:x.t, m:m }); save(); render(); }
-function planDel(k){ planInit().items.splice(k, 1); save(); render(); }
-function planUp(k){ var a = planInit().items; if(k <= 0 || k >= a.length) return; var t = a[k-1]; a[k-1] = a[k]; a[k] = t; save(); render(); }
-function planMin(k){ var a = planInit().items, x = a[k]; if(!x) return; var r = prompt("「"+x.t+"」は何分？", String(x.m)); if(r === null) return; var m = parseInt(String(r).replace(/[^\d]/g,""), 10); if(m > 0){ x.m = m; save(); render(); } }
-function planClear(){ if(!confirm("並べた計画を空にしますか？")) return; planInit().items = []; save(); render(); }
-function planForget(t){ var p = planInit(); p.items = p.items.filter(function(x){ return x.t !== t; }); }
-function planRename(a, b){ planInit().items.forEach(function(x){ if(x.t === a) x.t = b; }); }
+function planAdd(i, m){ ftInit(); var x = DB.focus.tasks[i]; if(!x || x.done) return; planInit().items.push({ p:x.p||"", t:x.t, m:m, d0:ftYmd(new Date()) }); tdTouch(); render(); }   /* v162: p（パス）と d0（入れた日）を持つ */
+function planDel(k){ planInit().items.splice(k, 1); tdTouch(); render(); }
+function planUp(k){ var a = planInit().items; if(k <= 0 || k >= a.length) return; var t = a[k-1]; a[k-1] = a[k]; a[k] = t; tdTouch(); render(); }
+function planMin(k){ var a = planInit().items, x = a[k]; if(!x) return; var r = prompt("「"+x.t+"」は何分？", String(x.m)); if(r === null) return; var m = parseInt(String(r).replace(/[^\d]/g,""), 10); if(m > 0){ x.m = m; tdTouch(); render(); } }
+function planClear(){ if(!confirm("📋 今日のリストを空にしますか？")) return; planInit().items = []; tdTouch(); render(); }
+function planForget(t){ var p = planInit(), n = p.items.length; p.items = p.items.filter(function(x){ return x.t !== t; }); if(p.items.length !== n) tdTouch(); }
+function planRename(a, b){ var hit = false; planInit().items.forEach(function(x){ if(x.t === a){ x.t = b; hit = true; } }); if(hit) tdTouch(); }
+/* ===== v162（2026-12-03 指示_2026-12-03_2・仕様書_2026-12-03 段階1・見回り代行）📋 今日のリスト =====
+   計画（DB.focus.plan.items）を「1日ぶんの今日のリスト」として持つ（仕様書の DB.today＝この plan。date・at・dev を足した）。
+   ① ▶ で始めても空にしない。✅ 完了・🗑 不要 にしたものだけ外れる。終わらなかった分は used（使った分・分）を足して残る＝「続き」。
+   ② 🎯 の最初の画面に「📋 今日のリスト」と ▶ 続きから始める。③ 枠に入りきらない分は縮めずに残す（最後の1件は残りが5分以上なら残り時間で）。
+   ④ 取り込み（🎯TASKS）はパスで重ねる：Obsidian で済んだ・消えたものはリストから下ろし「Obsidian で済んだ n件を外しました」。
+   ⑤ 端末をまたぐ：リストが変わったら 📤 に {op:"today", at, dev, date, items:[{p,t,m,used,st}]} を1件だけ乗せる（いつも最新の1件に置き換え）。
+      🎯 取り込みに today が来たら at の新しいほうを正にして差し替える。Obsidian 側の正本は 10_Action/🎯 今日のリスト.md（Obsidian運用管理 指示_2026-12-03_2）。 */
+var fTd = false, tdBase = {}, tdMsg = "";
+function tdNowStr(){ var d = new Date(); return ftYmd(d)+" "+("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2); }
+function tdDev(){ return /iPhone|iPad|iPod/.test(navigator.userAgent||"") ? "iPhone" : "PC"; }
+function tdKey(it){ return (it && (it.p || it.t)) || ""; }
+function tdTask(it){
+  if(!it || it.set) return null; ftInit();
+  if(it.p){ for(var i=0;i<DB.focus.tasks.length;i++){ var x = DB.focus.tasks[i]; if(x.p === it.p && !x.done) return x; } }
+  return planTaskOf(it.t);
+}
+function tdTouch(){
+  var p = planInit(); ftInit();
+  p.at = tdNowStr(); p.dev = tdDev(); p.date = ftYmd(new Date());
+  DB.focus.ops = DB.focus.ops.filter(function(o){ return o.op !== "today"; });
+  DB.focus.ops.push({ op:"today", at:p.at, dev:p.dev, date:p.date, items:p.items.map(function(it){
+    var o = { p:it.p||"", t:it.t, m:it.m||0, used:it.used||0, st:"todo" }; if(it.set){ o.set = it.set; if(it.off && it.off.length) o.off = it.off.slice(0); } return o; }) });
+  save();
+}
+function tdImport(o){
+  var p = planInit(), msg = [], T = o && o.today;
+  if(T && Array.isArray(T.items) && String(T.at||"") > String(p.at||"")){
+    p.items = T.items.filter(function(x){ return x && x.t && (x.st||"todo") === "todo"; }).map(function(x){
+      var it = { p:String(x.p||""), t:String(x.t), m:(+x.m||25), used:(+x.used||0), d0:String(T.date||"") };
+      if(x.set){ it.set = x.set; it.off = Array.isArray(x.off) ? x.off.slice(0) : []; } return it; });
+    p.at = String(T.at); p.dev = String(T.dev||""); p.date = String(T.date||"");
+    ftInit(); DB.focus.ops = DB.focus.ops.filter(function(op){ return op.op !== "today"; });   /* 受け取った分は送り返さない */
+    msg.push("📋 今日のリストを " + String(T.at).slice(11) + " の " + (T.dev||"") + " の分にしました");
+  }
+  var n0 = p.items.length;
+  p.items = p.items.filter(function(it){
+    if(it.set) return true;
+    var x = tdTask(it); if(!x) return false;
+    if(x.t !== it.t) it.t = x.t; if(!it.p && x.p) it.p = x.p; return true;
+  });
+  var gone = n0 - p.items.length;
+  if(gone){ msg.push("Obsidian で済んだ " + gone + "件を今日のリストから外しました"); tdTouch(); }
+  return msg.join("／");
+}
+function tdAfterBlock(){
+  if(!fTd || fMode !== "ask") return;
+  var p = planInit(), per = {}, e = fElapsed();
+  for(var i=0; i<fTasks.length && i<fSegs.length && i<=fSeg; i++){
+    var x = fTasks[i]; if(!x) continue;
+    var s = (i < fSeg || fClosed[i]) ? (fSegs[i]||0) : Math.max(0, Math.min(e - fSegEnd(i-1), fSegs[i]||0));
+    var k = tdKey(x); per[k] = (per[k]||0) + s;
+  }
+  var hit = false;
+  p.items.forEach(function(it){ var k = tdKey(it); if(per[k] != null){ it.used = (tdBase[k]||0) + Math.round(per[k]/60); hit = true; } });
+  if(hit) tdTouch();
+}
+/* v163: 取り込みが3時間以上前なら1行と「📋 取り込み直す」（押しても今日のリストは消えない＝パスで重ねる） */
+function tdStaleHtml(){
+  var t = (DB.focus && DB.focus.tasksImp) || 0; if(!t) return "";
+  var h = Math.floor((Date.now() - t) / 3600000); if(h < 3) return "";
+  return '<div style="display:flex;align-items:center;gap:6px;margin:6px 0 0"><div style="flex:1 1 auto;font-size:12.5px;color:#cfd8e3">📋 タスクの取り込みは '+(h >= 24 ? Math.floor(h/24)+'日' : h+'時間')+'前です</div>'
+    + '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:4px 10px;font-size:12.5px" onclick="ftFromClip()">📋 取り込み直す</button></div>';
+}
+function tdCardHtml(){
+  var p = planInit(); if(!p.items.length) return "";
+  var mins = p.items.reduce(function(a,x){ return a + (x.m||0); }, 0), today = ftYmd(new Date());
+  return '<div class="card" style="border:1px solid #e0a86a"><label>📋 今日のリスト（残り '+p.items.length+'件・計 '+mins+'分）</label>'
+    + '<div style="font-size:13px;line-height:1.7;color:#cfd8e3">' + p.items.slice(0,4).map(function(it, k){
+        return (k+1)+'. '+esc(it.t)+(it.used ? ' <small style="color:#e0a86a">続き・'+it.used+'分済</small>' : '')+((it.d0 && it.d0 < today) ? ' <small>前の日から</small>' : ''); }).join('<br>')
+    + (p.items.length > 4 ? '<br><small>…ほか '+(p.items.length-4)+'件</small>' : '') + '</div>'
+    + (p.at ? '<p class="note" style="margin:4px 0 0">'+esc(String(p.at).slice(5,10).replace("-","/"))+' '+esc(String(p.at).slice(11))+' の '+esc(p.dev||"")+' の分</p>' : '')
+    + tdStaleHtml()
+    + '<button class="btn big" onclick="go(\'focusPlan\')">▶ 続きから始める</button>'
+    + '<p class="note">押すと並びはそのまま。時間（枠）を選んで ▶ で始まります。入りきらない分はリストに残ります。</p></div>';
+}
 /* v156（2026-12-02 個人秘書チャット「1件ずつしか登録できない。Quick Memo と同じく複数まとめて。区分を毎回決めるのが手間なので未整理でまとめて」）:
    ＋ 新しいタスク は、その場に入力欄を開いて 1行＝1件 でまとめて足す。既定は「📥 未整理で登録」＝Private/仕事・🌐 を聞かない。
    📤 で戻すと Obsidian の 📥 Inbox（HOME BASE）に入り、区分はあとでそこで決める（Task Sorter は op add の k:"U" を Inbox として作る）。
@@ -8297,19 +8450,22 @@ function planNewGo(k){
 function planGo(){
   var p = planInit(), cap = planCapSec();
   if(cap < 60){ alert("先に枠を決めてください（「〜時まで」か分数）。"); return; }
-  var segs = [], labels = [], tasks = [], used = 0, cut = 0;
+  /* v162: 縮めずに、上から入るだけ入れる。入りきらない分は今日のリストに残す。計画（今日のリスト）は空にしない */
+  var segs = [], labels = [], tasks = [], used = 0, left = 0;
   p.items.forEach(function(it){
-    var x = it.set ? (setOf(it.set) ? { t:it.t, set:it.set, off:(it.off||[]).slice(0), k:"S" } : null) : planTaskOf(it.t); if(!x) return;
+    var x = it.set ? (setOf(it.set) ? { t:it.t, set:it.set, off:(it.off||[]).slice(0), k:"S" } : null) : tdTask(it); if(!x) return;
+    if(!it.set && !it.p && x.p) it.p = x.p;
     var sec = Math.max(60, (it.m||0)*60);
-    if(sec < 60) return;
+    if(used >= cap){ left++; return; }
+    if(used + sec > cap){ var rest = cap - used; if(rest >= 300 || !segs.length) sec = rest; else { left++; return; } }
     segs.push(sec); labels.push(x.t); tasks.push(x); used += sec;
   });
-  if(used > cap){ var _k = cap / used, _u = 0; segs = segs.map(function(v){ var w = Math.max(60, Math.floor(v*_k)); _u += w; return w; }); for(var _i=segs.length-1; _i>=0 && _u>cap; _i--){ var _d = Math.min(_u-cap, segs[_i]-60); segs[_i] -= _d; _u -= _d; } cut = segs.length; used = _u; }
-  if(!segs.length){ alert("計画にタスクがありません。一覧の分のボタンで、やるタスクを並べてください。"); return; }
-  if(cut && !confirm("枠に入りきらないので、全部のタスクを同じ割合で短くします（"+cut+"件）。このまま始めますか？")) return;
+  if(!segs.length){ alert("今日のリストにタスクがありません。一覧の分のボタンで、やるタスクを並べてください。"); return; }
+  if(left && !confirm("枠に入りきらない "+left+"件は、縮めずに今日のリストに残します。このまま始めますか？")) return;
+  tdBase = {}; p.items.forEach(function(it){ tdBase[tdKey(it)] = it.used||0; });
   focusBegin("ask", { cap:cap, segs:segs, labels:labels, tasks:tasks });
-  /* 使った計画は空にする（次のブロックはまた決め直す） */
-  p.items = []; save();
+  fTd = true;
+  save();
 }
 var planEditI = -1, planSetsOpen = false;
 function planEditTog(i){ planEditI = (planEditI === i) ? -1 : i; render(); }
@@ -8325,16 +8481,16 @@ function viewFocusPlan(){
      + [30,45,60,90].map(function(m){ return '<button class="btn ghost" style="margin-top:0'+((!p.until && p.cap===m)?';border:1px solid #e0a86a;color:#e0a86a':'')+'" onclick="planSetCap('+m+')">'+m+'分</button>'; }).join('')
      + '<button class="btn ghost" style="margin-top:0" onclick="planCapAsk()">分を入れる</button></div>'
      + '<div class="big'+(over?' over':' ok')+'" style="font-size:18px;line-height:1.5;margin-top:10px">枠 '+Math.floor(cap/60)+'分 ／ 割り当て '+Math.round(used/60)+'分 ／ 残り '+Math.round((cap-used)/60)+'分</div>'
-     + (over ? '<div class="warn">割り当てが枠を超えています。始めるときに、全部のタスクを同じ割合で短くします（各1分は残します）。</div>' : '')
+     + (over ? '<div class="warn">割り当てが枠を超えています。入りきらない分は縮めずに、📋 今日のリストに残します（次のブロックで ▶ 続きから）。</div>' : '')
      + (p.until ? '<p class="note">「〜時まで」は、始める瞬間の時刻から数え直します。</p>' : '')
      + '</div>';
   /* ② 計画 */
   h += '<div class="card"><label>② やる順（上から）</label>';
   if(p.items.length){
     h += p.items.map(function(it, k){
-      var ok = it.set ? !!setOf(it.set) : !!planTaskOf(it.t);
+      var ok = it.set ? !!setOf(it.set) : !!tdTask(it), _td = ftYmd(new Date());
       return '<div style="display:flex;align-items:center;gap:6px;margin-top:6px">'
-        + '<div style="flex:1 1 auto;min-width:0;line-height:1.4">'+(k+1)+'. '+esc(it.t)+(ok?'':' <small>（一覧に無い）</small>')+(it.set?planSetNote(it,k):'')+'</div>'
+        + '<div style="flex:1 1 auto;min-width:0;line-height:1.4">'+(k+1)+'. '+esc(it.t)+(ok?'':' <small>（一覧に無い）</small>')+(it.used ? ' <small style="color:#e0a86a">続き・'+it.used+'分済</small>' : '')+((it.d0 && it.d0 < _td) ? ' <small>前の日から</small>' : '')+(it.set?planSetNote(it,k):'')+'</div>'
         + '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 10px" onclick="planMin('+k+')">'+it.m+'分</button>'
         + (it.set ? '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 10px" onclick="planSetEdit('+k+')">✂</button>' : '')
         + (k>0 ? '<button class="btn ghost" style="margin-top:0;flex:0 0 auto;width:auto;padding:6px 10px" onclick="planUp('+k+')">▲</button>' : '')
@@ -8465,6 +8621,7 @@ function viewFocusStart(){
   var sl = fSlotNow(), segs = segsFor(sl);
   var h = '<h1>🎯 集中ブロック</h1>'
     + '<p class="sub">押した瞬間から、休憩までの時間を数えます。<br>途中の区切りは「次へ移る合図」です。仕事の日にも、休日にも使えます。</p>';
+  h += tdCardHtml();    /* v162: 📋 今日のリスト・▶ 続きから始める */
   h += pinCardHtml();   /* v130: 📌 最初にやること（1件目からすぐ始める） */
   /* v108（2026-11-21 🤖 AIへ 11:53・動線図をご確認のうえ「この形で作る」）: 入口を ①何をやる？ → ②どう進める？（3つ）にまとめた。
      「順に回して始める」「1つに集中して始める」と ✍ 手で書く欄はなくした（関数 focusBegin('rotate'|'one') は残置・入口だけ外した）。 */
@@ -8663,6 +8820,64 @@ function fOrgX(){
   if(fOrgTgt !== null){ var y = (DB.focus.tasks||[])[fOrgTgt]; if(y && !y.done) return y; fOrgTgt = null; fOrg = null; return null; }
   return ftCur();
 }
+/* v158（2026-12-03 個人秘書チャット「この画面でタスクを追加する際に、Obsidian のタスクを検索して追加できるように」）:
+   ＋ タスクを足して整理 を押すと、まず 🔍 取り込んだ Obsidian のタスクを探す欄を開く。
+   見つけたタスクは「⤵ 次に」（いまの区切りのあと）／「⤓ 後ろに」（この先のいちばん後ろ）で見通しに入れる（1件15分・後ろから差し引き・休憩の時刻は変えない）。
+   名前を押すと 🗂 整理（今までの整理画面）。新しく作るときは「＋ 新しく作る」＝今までの fAddAndOrg。
+   探す対象は取り込み済みの一覧（ftOpenList＝いまの 💼/🏠 の範囲）から、いまのタスクと、この先の見通しにもう入っているものを除いたもの。op は増やしていない。 */
+var fAddUI = null;
+function fAddOpen(){ var was = !!fAddUI; fCloseAll(); fAddUI = was ? null : { q:"" }; render(); if(fAddUI){ var e = document.getElementById("fa_q"); if(e) e.focus(); } }
+function fAddCands(){
+  var cur = ftCur(), inPlan = fTasks.slice(fSeg+1).filter(Boolean);
+  return ftOpenList().filter(function(y){ return y !== cur && inPlan.indexOf(y) < 0; });
+}
+function fAddFilter(v){
+  if(fAddUI) fAddUI.q = String(v||"");
+  var q = String(v||"").trim().toLowerCase(), n = 0;
+  document.querySelectorAll(".fapick").forEach(function(b){
+    var show = q ? (b.getAttribute("data-t").indexOf(q) >= 0) : (b.getAttribute("data-more") !== "1");
+    b.style.display = show ? "" : "none"; if(show) n++;
+  });
+  var c = document.getElementById("fa_qn"); if(c) c.textContent = q ? (n ? n+"件" : "見つかりません") : "";
+  var m = document.getElementById("fa_more"); if(m) m.style.display = q ? "none" : "";
+}
+function fAddHtml(){
+  if(!fAddUI) return '';
+  var L = fAddCands(), today = ftDate("今日"), q = (fAddUI.q||"").trim().toLowerCase();
+  var h = '<div class="card" style="padding:10px 12px;border-color:#7a9ec4"><label style="margin-top:0">🔍 Obsidian のタスクから足す</label>'
+    + '<div class="row" style="margin:0 0 4px;align-items:center"><input class="inp" type="search" id="fa_q" style="margin:0;font-size:16px" value="'+esc(fAddUI.q||"")+'" placeholder="🔍 タスクを探す（文字で絞る）" oninput="fAddFilter(this.value)"><small id="fa_qn" style="flex:0 0 auto;margin-left:6px"></small></div>';
+  if(!L.length) h += '<p class="note" style="margin:4px 0">足せるタスクがありません（取り込み済みの一覧が空か、全部この先の見通しに入っています）。</p>';
+  L.forEach(function(y, j){
+    var i = DB.focus.tasks.indexOf(y), more = j >= 8, tx = (String(y.parent||"")+" "+String(y.t||"")).toLowerCase();
+    var show = q ? tx.indexOf(q) >= 0 : !more;
+    h += '<div class="fapick" data-more="'+(more?1:0)+'" data-t="'+esc(tx)+'" style="display:'+(show?'flex':'none')+';align-items:center;gap:4px;margin:5px 0;border-top:1px solid #2a3340;padding-top:5px">'
+       + '<button class="btn link" style="flex:1 1 auto;min-width:0;margin:0;padding:2px 0;text-align:left;font-size:13.5px;line-height:1.45;word-break:break-word;color:inherit" onclick="fAddOrg('+i+')">'
+       + (y.parent ? '<span style="color:#8ea3b8;font-size:12px">'+(/^📦/.test(y.parent)?'':'📦 ')+esc(y.parent)+' › </span>' : '')
+       + (ftIsAI(y) ? '🤖 ' : y.k==="P" ? '🏠 ' : y.k==="U" ? '📥 ' : '') + esc(y.t)
+       + ((y.d && y.d < today) ? ' <small style="color:#e0a86a">🔴'+esc(y.d.slice(5))+'</small>' : '') + '</button>'
+       + '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:4px 8px;font-size:12.5px" onclick="fAddIns('+i+',\'after\')">⤵ 次に</button>'
+       + '<button class="btn ghost" style="margin-top:0;width:auto;flex:0 0 auto;padding:4px 8px;font-size:12.5px" onclick="fAddIns('+i+',\'end\')">⤓ 後ろに</button>'
+       + '</div>';
+  });
+  if(!q && L.length > 8) h += '<p class="note" id="fa_more" style="margin:4px 0">ほか '+(L.length-8)+'件は、文字で探すと出ます。</p>';
+  h += '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:4px 0 0">⤵ 次に＝いまの区切りのあと／⤓ 後ろに＝この先のいちばん後ろ（1件15分。入れた分は後ろから差し引き、休憩の時刻は変わりません）。名前を押すと 🗂 整理。</p>'
+    + '<div class="row"><button class="btn ghost" onclick="fAddUI=null;fAddAndOrg()">＋ 新しく作る</button><button class="btn ghost" onclick="fAddUI=null;render()">閉じる</button></div></div>';
+  return h;
+}
+function fAddIns(i, where){
+  ftInit();
+  var y = DB.focus.tasks[i]; if(!y || y.done){ render(); return; }
+  fAddUI = null;
+  fPadTo(fSegs.length);
+  var at = (where === "end") ? fSegs.length : fSeg+1;
+  fSegs.splice(at, 0, 900); fLabels.splice(at, 0, y.t); fTasks.splice(at, 0, y); fClosed.splice(at, 0, false);
+  if(aiAway && at <= aiAway.r) aiAway.r += 1;
+  fFitCap(at);
+  save();
+  ftMsg = "🔍 「"+y.t+"」を"+(where==="end" ? "この先のいちばん後ろに" : "いまの区切りのあとに")+"入れました（15分）"; ftMsgAt = Date.now();
+  render();
+}
+function fAddOrg(i){ var y = DB.focus.tasks[i]; if(!y || y.done || y === ftCur()){ render(); return; } fAddUI = null; fCloseAll(); fOrgTgt = i; fOrg = "menu"; render(); }
 function fAddAndOrg(){
   var i = ftNewTask(); if(i < 0){ render(); return; }
   var y = DB.focus.tasks[i];
@@ -8670,7 +8885,8 @@ function fAddAndOrg(){
   fCloseAll(); fOrgTgt = i; fOrg = "menu"; render();
 }
 function fAddOrgHtml(){
-  var h = '<button class="btn ghost" style="margin-top:6px" onclick="fAddAndOrg()">＋ タスクを足して整理（タグ・親・環境・日付）</button>';
+  var h = '<button class="btn ghost" style="margin-top:6px" onclick="fAddOpen()">＋ タスクを足して整理（🔍 探す・新しく作る）</button>';   /* v158 */
+  h += fAddHtml();
   if(fOrgTgt !== null) h += fOrgHtml();
   return h;
 }
@@ -8680,7 +8896,8 @@ function fNameHtml(x, lb, big){
   var h = '';
   if(x && x.parent) h += '<span style="color:#8ea3b8;font-size:'+(big?'12.5':'11.5')+'px">'+(/^📦/.test(x.parent)?'':'📦 ')+esc(x.parent)+' › </span>'+(big?'<br>':'');
   h += big ? '<span style="font-size:19px;font-weight:700;line-height:1.5">'+esc(lb)+'</span>' : '<b>'+esc(lb)+'</b>';
-  if(big && x && x.f5) h += '<br><span style="color:#cfd8e3;font-size:13px">最初の5分：'+esc(x.f5)+'</span>';   /* v129 */
+  if(big && x && x.f5) h += '<br><span style="color:#cfd8e3;font-size:13px">▶ 最初の5分：'+esc(x.f5)+'</span>'+(x === ftCur() ? ' <a href="javascript:void(0)" style="font-size:12px;color:#8ea3b8" onclick="f5Open()">直す</a>' : '');   /* v129・v160 */
+  else if(big && x && x === ftCur() && !x.set) h += '<br><a href="javascript:void(0)" style="font-size:12.5px;color:#8fb98a" onclick="f5Open()">＋ 最初の5分で何をする？（メモ）</a>';   /* v160 */
   return h;
 }
 function fNowName(x){
@@ -8703,7 +8920,7 @@ function fRunAskHtml(flash, e){
        + '<div class="row" style="margin:2px 0 4px">'+[5,10,15,25].map(function(m){ return '<button class="btn ghost" style="margin-top:0;padding:9px 4px" onclick="overExt('+m+')">⏩ +'+m+'分</button>'; }).join('')+'</div>'
        + (x ? '<button class="btn big" style="margin-top:6px" onclick="fSplitOpen()">✂️ 分ける（1行に1つ）</button>' : '')
        + '<div class="row"><button class="btn'+(x?' ghost':'')+'" style="margin-top:6px" onclick="overCut()">▶ 次へ'+(nx ? '「'+esc(nextLb)+'」' : '（次を選ぶ）')+'</button>'
-       + (x ? '<button class="btn ghost" style="margin-top:6px" onclick="fOrgToggle()">🗂 整理</button>' : '') + '</div>'
+       + (x ? '<button class="btn ghost" style="margin-top:6px" onclick="fOrgToggle()">🗂 整理</button>' : '') + '<button class="btn ghost" style="margin-top:6px" onclick="fAiOpen()">⏳ 少し待つ</button></div>'   /* v160 */
        + '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:6px 0 0">決めるまでは、このタスクの時間として数えます（次へは進みません）。'+(fPlanned ? '延長した分は後ろのタスクから差し引きます。' : '')+'</p>'
        + '</div>';
   }else{
@@ -8712,8 +8929,8 @@ function fRunAskHtml(flash, e){
        + fNowName(x)
        + focusSetBtn()
        + (x ? '<div class="row"><button class="btn" style="margin-top:4px" onclick="fSplitOpen()">✂️ 分ける</button><button class="btn ghost" style="margin-top:4px" onclick="focusSkip()">次へ ▶</button></div>'
-            + '<div class="row"><button class="btn ghost" style="margin-top:6px" onclick="fOrgToggle()">🗂 整理</button><button class="btn ghost" style="margin-top:6px" onclick="fAiOpen()">🤖 AIに投げた</button></div>'
-            : '<div class="row"><button class="btn ghost" style="margin-top:4px" onclick="focusSkip()">次へ ▶</button><button class="btn ghost" style="margin-top:4px" onclick="fAiOpen()">🤖 AIに投げた</button></div>')
+            + '<div class="row"><button class="btn ghost" style="margin-top:6px" onclick="fOrgToggle()">🗂 整理</button><button class="btn ghost" style="margin-top:6px" onclick="fAiOpen()">⏳ 少し待つ</button></div>'
+            : '<div class="row"><button class="btn ghost" style="margin-top:4px" onclick="focusSkip()">次へ ▶</button><button class="btn ghost" style="margin-top:4px" onclick="fAiOpen()">⏳ 少し待つ</button></div>')
        + '</div>';
   }
   h += fSplitHtml() + (fOrgTgt === null ? fOrgHtml() : '') + fAiPanel() + fAddOrgHtml() + fOutlookHtml();   /* v134 */
@@ -8723,9 +8940,9 @@ function fMoreWrap(tail){
   if(!fMoreOpen) return '<button class="btn link" style="opacity:.85" onclick="fMoreOpen=true;render()">▸ ほかの操作（一時停止・タイマー・呼吸・ひと息・ここで終える）</button>';
   return '<button class="btn link" style="opacity:.85" onclick="fMoreOpen=false;render()">▾ ほかの操作をたたむ</button>' + tail;   /* v134: ＋ タスクは見通しの上へ */
 }
-function fCloseAll(){ fOrg = null; fOrgTgt = null; fSplitUI = null; aiPick = false; }
+function fCloseAll(){ fOrg = null; fOrgTgt = null; fSplitUI = null; aiPick = false; fAddUI = null; }
 function fOrgToggle(){ var o = fOrg; fCloseAll(); fOrg = o ? null : "menu"; render(); }
-function fAiOpen(){ var o = aiPick; fCloseAll(); if(!o){ aiPick = true; var c = ftCur(); aiTaskSel = c ? c.t : (aiTask || null); } render(); }
+function fAiOpen(){ var o = aiPick; fCloseAll(); if(!o){ aiPick = true; aiKindSel = null; var c = ftCur(); aiTaskSel = c ? c.t : (aiTask || null); } render(); }
 /* ---- 🤖 AIに投げた ---- */
 function fAiPanel(){
   if(aiOffer && aiEnd && !aiFired && ftCur() && !fOver){
@@ -8735,7 +8952,8 @@ function fAiPanel(){
   }
   if(!aiPick) return '';
   var c = ftCur();
-  return '<div class="card" style="padding:10px 12px;border-color:#e0a86a"><label style="margin-top:0">🤖 AIの返事を待つ時間</label>'
+  /* v161（2026-12-03 個人秘書チャット「待つ内容の入力は不要」）: 何を待つかは聞かない。分だけ。 */
+  return '<div class="card" style="padding:10px 12px;border-color:#e0a86a"><label style="margin-top:0">⏳ 何分待つ？</label>'
     + '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:0 0 4px">待つあいだ別のタスクへ移り、時間が来たら'+(c ? '「'+esc(c.t)+'」' : '元のタスク')+'に戻れます。</p>'
     + '<div class="row">'+[3,5,10,15,30].map(function(m){ return '<button class="btn ghost" style="margin-top:0;padding:9px 2px" onclick="aiSet('+m+')">'+m+'分</button>'; }).join('')+'</div>'
     + '<button class="btn link" onclick="aiPick=false;render()">やめる</button></div>';
@@ -8831,7 +9049,7 @@ function fOutlookHtml(){
       h += '<div style="display:flex;align-items:center;gap:4px;margin:5px 0;border-top:1px solid #2a3340;padding-top:5px">'
          + '<div style="flex:1 1 auto;min-width:0;font-size:13.5px;line-height:1.45;word-break:break-word"><span style="color:#8ea3b8">'+fClock(st)+'</span> '
          + ((y && y.set) ? '▶ '+esc(fLabels[k]||"") : fNameHtml(y, fLabels[k]||"", false))
-         + ' <span style="color:#8ea3b8">（'+Math.max(1, Math.round((fSegs[k]||0)/60))+'分）</span>'+(lock ? ' <span style="color:#e0a86a;font-size:12px">↩ AIの返事のあと戻る</span>' : '')+'</div>'
+         + ' <span style="color:#8ea3b8">（'+Math.max(1, Math.round((fSegs[k]||0)/60))+'分）</span>'+(lock ? ' <span style="color:#e0a86a;font-size:12px">↩ 待ちのあと戻る</span>' : '')+'</div>'
          /* v157（2026-12-02 個人秘書チャット「次にやるタスクを簡単に選びたい。↑↓を何度も押すのが使いづらい」）: ↑↓ をやめ「▶ 次にやる」1つに。押すとその行がすぐ次に入る（ほかの並びはそのまま）。fSegMove は残している */
          + (lock ? '' : (k > fSeg+1 ? sb('▶ 次にやる', 'fSegNext('+k+')') : '<span style="font-size:12px;color:#e0a86a;flex:0 0 auto;padding:0 4px">次</span>')
                       + sb('分', 'fSegMin('+k+')') + sb('✕', 'fSegDrop('+k+')'))
@@ -8909,6 +9127,18 @@ function fFirstKid(i){
 }
 /* ---- 🗂 整理 ---- */
 function fNewOp(x, op, memo){ if(DB.focus.newOps !== false) ftOp(op); else ftOp({op:"memo", p:x.p, t:x.t, m:memo}); save(); }
+/* v160: ▶ 最初の5分 を書く・直す（いまのタスク、または 🗂 整理の対象） */
+function f5Open(){ var c = ftCur(); if(!c) return; fCloseAll(); fOrg = "f5"; render(); setTimeout(function(){ var el = document.getElementById("f5_in"); if(el) el.focus(); }, 30); }
+function f5Save(){
+  var x = fOrgX(), el = document.getElementById("f5_in"); if(!x || !el) return;
+  var v = String(el.value||"").replace(/\s+/g, " ").trim();
+  if(!v){ fOrg = "menu"; render(); return; }
+  if(v === x.f5){ fOrg = null; fOrgTgt = null; render(); return; }
+  x.f5 = v;
+  if(!x.local) fNewOp(x, {op:"memo", p:x.p, t:x.t, m:"最初の5分＝"+v}, "最初の5分＝"+v);
+  save(); ftMsg = "▶ 「"+x.t+"」の最初の5分を残しました（📤 で Obsidian へ）"; ftMsgAt = Date.now();
+  fOrg = null; fOrgTgt = null; render();
+}
 function fOrgDo(k){
   var x = fOrgX(); if(!x) return;
   if(k === "tomorrow" || k === "mon"){
@@ -8921,7 +9151,7 @@ function fOrgDo(k){
     fNewOp(x, {op:"someday", p:x.p, t:x.t}, "💤 Someday にする（routine 🎯）");
     x.done = true; save(); ftMsg = "💤 「"+x.t+"」を Someday にしました（次へ ▶ で進めます）"; ftMsgAt = Date.now(); fOrg = null; render(); return;
   }
-  if(k === "parent" || k === "tag" || k === "env"){ fOrg = k; render(); return; }
+  if(k === "parent" || k === "tag" || k === "env" || k === "f5"){ fOrg = k; render(); if(k === "f5") setTimeout(function(){ var el = document.getElementById("f5_in"); if(el) el.focus(); }, 30); return; }   /* v160: f5 */
   if(k === "am" || k === "commute"){ if(fSlotSet(x, k) !== false){ fOrg = null; } render(); return; }   /* v124 */
   if(k === "kari"){   /* v136（B.M.C. 提案_2026-11-25_2 ②・見回り代行）: 親のある子だけ、期日を外して 🔸 仮の日へ戻す。Task Sorter「🎯 戻す」が op:"kari" を読む */
     if(!x.parent) return;
@@ -8958,6 +9188,10 @@ function fOrgHtml(){
     h += '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:0 0 4px">🔗 親にするタスク（子のいるもの・📦 が上）</p>';
     h += L.length ? L.slice(0, 20).map(function(y){ var i = DB.focus.tasks.indexOf(y); return '<button class="setb" style="margin-bottom:6px" onclick="fOrgParent('+i+')">'+(y.parent ? '<small style="color:#8ea3b8">'+esc(y.parent)+' › </small>' : '')+esc(y.t)+(fKidsOf(y) ? ' <small style="color:#8ea3b8">（子 '+fKidsOf(y)+'）</small>' : '')+'</button>'; }).join('') : '<p style="font-size:12.5px;color:#8ea3b8">一覧に親にできるタスクがありません。</p>';
     h += '<button class="btn ghost" onclick="fOrg=\'menu\';render()">← 戻る</button>';
+  }else if(fOrg === "f5"){   /* v160: ▶ 最初の5分（タスクにとりかかる最初の一手）。Obsidian の memo に「最初の5分＝…」で戻す＝🎯 送るが f5 として読み戻す */
+    h += '<p style="font-size:12.5px;color:#8ea3b8;line-height:1.6;margin:0 0 4px">▶ 最初の5分で何をする？（次に開いたとき、名前の下に出ます）</p>'
+       + '<input class="inp" type="text" id="f5_in" value="'+esc(x.f5||"")+'" placeholder="例：前回のメールを開いて、返す相手を1人決める" style="font-size:16px">'
+       + '<div class="row"><button class="btn" onclick="f5Save()">残す</button><button class="btn ghost" onclick="fOrg=\'menu\';render()">← 戻る</button></div>';
   }else if(fOrg === "env"){   /* v124 */
     h += '<p style="margin:0 0 4px;font-size:12.5px;color:#8ea3b8">🌐 どこでできる？（複数可。📴・📱 があると 🚃 通勤中を選べます）</p>' + envChips(ftEnvOf(x), "fOrgEnv(")
        + '<button class="btn ghost" onclick="fOrg=\'menu\';render()">← 戻る</button>';
@@ -8972,7 +9206,7 @@ function fOrgHtml(){
     h += '<div style="display:flex;flex-wrap:wrap;gap:6px">'
        + DEST.filter(function(p){ return p[0] !== "commute" || canCommute(x); }).map(function(p){ return b(p[1].replace(/（.*$/, p[0] === "am" ? "" : ""), DK[p[0]]); }).join('')
        + '</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'
-       + b('🌐 環境', 'env') + (x.parent ? b('🔸 仮の日に', 'kari') : '') + b('✏️ 名前', 'rename') + (FOCUS_MEMO_BTN ? b('📝 メモ', 'memo') : '')
+       + b('🌐 環境', 'env') + (x.parent ? b('🔸 仮の日に', 'kari') : '') + b('✏️ 名前', 'rename') + b('▶ 最初の5分', 'f5') + (FOCUS_MEMO_BTN ? b('📝 メモ', 'memo') : '')
        + '</div>';
     /* v144（指示_2026-12-01_2 の1・見回り代行）: 親子・PJ/タグを決めるのは HOME BASE の 🗂 整理に寄せ、ここからは 🏷 タグ・🔗 親・＋ 最初の子（parent・tag）の入口を外した。
        fOrgTag／fOrgParent／fKidBtnHtml と op の書き出しは残す（古い op を読む Task Sorter 側も触らない）。 */
@@ -11155,7 +11389,10 @@ function lnToPlan(list){
   list = (list||[]).filter(Boolean); if(!list.length) return;
   if(fStart && !fDone){ focusBack(); return; }
   var p = planInit();
-  p.items = list.map(function(t){ lnEnsureTask(t); return { t:t, m:25 }; });
+  /* v162: ✂️ で選んだ分は今日のリストに足す（前からある分＝続き・前の日の残りは消さない） */
+  var _have = {}; p.items.forEach(function(it){ _have[it.t] = 1; });
+  list.forEach(function(t){ lnEnsureTask(t); if(_have[t]) return; var _x = planTaskOf(t); p.items.push({ p:(_x && _x.p) || "", t:t, m:25, d0:ftYmd(new Date()) }); _have[t] = 1; });
+  tdTouch();
   var sl = slotAt(Date.now()); fSlot = sl;
   p.until = ""; p.cap = Math.max(p.items.length*25, (DB.focus.len && DB.focus.len[sl]) || 60);
   save();
@@ -11527,8 +11764,9 @@ function pinSync(){
 var PIN_KIND = { mon:"月曜", worry:"気がかり", check:"確認", am:"午前", commute:"通勤中" };
 function pinList(){
   var a = plansDue(), out = [];
-  a.forEach(function(x, i){ var y = planTaskOf(x.task); if(y && y.done) return; out.push({ t:x.task, f5:x.f5||(y&&y.f5)||"", kind:x.kind, pi:i }); });
-  pbF5(a).forEach(function(x){ out.push({ t:x.t, f5:x.f5, kind:"", pi:-1 }); });
+  var inL = {}; planInit().items.forEach(function(it){ inL[it.t] = 1; });   /* v163: 今日のリストに入ったものは 📌 に出さない（📋 今日のリストに出る） */
+  a.forEach(function(x, i){ var y = planTaskOf(x.task); if(y && y.done) return; if(inL[x.task]) return; out.push({ t:x.task, f5:x.f5||(y&&y.f5)||"", kind:x.kind, pi:i }); });
+  pbF5(a).forEach(function(x){ if(inL[x.t]) return; out.push({ t:x.t, f5:x.f5, kind:"", pi:-1 }); });
   return out;
 }
 var pinOpen = false, pinMore = -1;
@@ -11554,17 +11792,21 @@ function pinCardHtml(){
   h += '<button class="btn" style="margin-top:4px" onclick="pinStart()">▶ 1件目から始める</button>';
   return h + '</div>';
 }
-/* 1件目＝いまの1つ、2・3件目＝🗓 この先の見通し。枠は時間帯の「休憩まで」。✂️ の 📌 は始めた時点で済みにする（planFocus と同じ） */
+/* v163（2026-12-03 仕様書_2026-12-03 段階1の残り・チャット「次の版にだしたことも今実装して」）:
+   📌 は「始めたら済み」をやめ、今日のリストの先頭に入れるだけにした（前からあるリストは消さない）。済みになるのは ✅ 完了・🗑 不要 のときだけ
+   （完了したタスクは pinList が出さない。Obsidian で済んだものは pinSync が下ろす）。1件目＝いまの1つ、2・3件目＝続き。枠は時間帯の「休憩まで」。 */
 function pinStart(){
   var L = pinList(); if(!L.length) return;
   if(fStart && !fDone){ focusBack(); return; }
-  var a = plansDue(), use = L.slice(0, 3);
-  use.forEach(function(x){ var y = lnEnsureTask(x.t); if(y && x.f5 && !y.f5) y.f5 = x.f5; if(x.pi >= 0 && a[x.pi]){ a[x.pi].done = true; a[x.pi].doneAt = Date.now(); } });
+  var use = L.slice(0, 3);
+  use.forEach(function(x){ var y = lnEnsureTask(x.t); if(y && x.f5 && !y.f5) y.f5 = x.f5; });
   var p = planInit(), sl = slotAt(Date.now()); fSlot = sl;
-  var cap = (DB.focus.len && DB.focus.len[sl]) || 60;
+  var cap = (DB.focus.len && DB.focus.len[sl]) || 60, d0 = ftYmd(new Date());
   p.until = ""; p.cap = cap;
-  p.items = use.map(function(x, k){ return { t:x.t, m: k === 0 ? Math.min(25, cap) : Math.max(5, Math.floor((cap - Math.min(25, cap)) / Math.max(1, use.length-1))) }; });
-  save(); pinOpen = false; pinMore = -1;
+  var add = use.map(function(x, k){ var y = planTaskOf(x.t); return { p:(y && y.p) || "", t:x.t, m: k === 0 ? Math.min(25, cap) : Math.max(5, Math.floor((cap - Math.min(25, cap)) / Math.max(1, use.length-1))), d0:d0 }; });
+  var names = {}; add.forEach(function(it){ names[it.t] = 1; });
+  p.items = add.concat(p.items.filter(function(it){ return !names[it.t]; }));
+  tdTouch(); pinOpen = false; pinMore = -1;
   planGo();
 }
 function planBanner(){
