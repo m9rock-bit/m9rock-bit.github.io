@@ -362,7 +362,7 @@ const CARDIO_DEF={
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v36 ・ 2026-11-27";
+const APPVER="B.M.C. ジム v37 ・ 2026-12-03";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
 
@@ -1179,6 +1179,70 @@ function expand(blocks){
 }
 /* 既存の呼び出し（cTotal/cStart/segLine 等）はこれをそのまま使う */
 function cPlan(){ return expand(cBlocks()); }
+/* v37 (2026-12-03): 有酸素の合計時間を、その回だけ選び直す（提案_2026-12-02_gym有酸素の合計時間の変え方 Q1＝ア）。
+   ■ 伸び縮みさせるのはメイン（セット・インターバル）だけ。ウォームアップ・クールダウンの分数はそのまま。
+   ■ セットがあれば、増減の分をセットの分数に割り振る（元の長さの比で配り、端数は一番長いセットへ）。
+     セットが無くインターバルだけのときは、1ループの長さで繰り返し回数を増減する（分数は変えない）。
+   ■ cLen はその回だけ（保存しない）。プログラムは書き換えない。「💾 この長さで保存」を押したときだけ保存する。
+   ■ 走り出し（cStart）と「あとから記録」の既定は cRunBlocks()／cRunPlan() を使う。編集・評価の上げ下げは今までどおり cBlocks()。 */
+var cLen=null;   /* {pid, min} */
+function cLenOn(){ var g=curProg(); return !!(cLen && g && cLen.pid===g.id); }
+function scaleBlocks(bs,tgt){
+  var out=cClone(bs||[]);
+  var fixed=0, main=0, works=[], ints=[];
+  out.forEach(function(b,i){
+    if(b.type==="warm"||b.type==="cool") fixed+=blockMin(b);
+    else { main+=blockMin(b); if(b.type==="interval") ints.push(i); else works.push(i); }
+  });
+  var delta=Math.round(tgt)-(fixed+main);
+  if(!delta || (!works.length && !ints.length)) return out;
+  if(works.length){
+    var wsum=works.reduce(function(a,i){return a+(+out[i].min||0)},0)||works.length;
+    var given=0, big=works[0];
+    works.forEach(function(i){
+      if((+out[i].min||0)>(+out[big].min||0)) big=i;
+      var d=Math.trunc(delta*((+out[i].min||1)/wsum)); out[i].min=Math.max(1,(+out[i].min||0)+d); given+=d;
+    });
+    out[big].min=Math.max(1,(+out[big].min||0)+(delta-given));
+  }else{
+    var b=out[ints[0]], loop=(b.segs||[]).reduce(function(a,x){return a+(+x.min||0)},0)||1;
+    b.reps=Math.max(1,Math.round(+b.reps||1)+Math.round(delta/loop));
+  }
+  return out;
+}
+function cRunBlocks(){ return cLenOn()?scaleBlocks(cBlocks(),cLen.min):cBlocks(); }
+function cRunPlan(){ return expand(cRunBlocks()); }
+function cLenSet(m){
+  var g=curProg(); if(!g) return;
+  var fixed=cBlocks().reduce(function(a,b){return a+((b.type==="warm"||b.type==="cool")?blockMin(b):0)},0);
+  m=Math.max(fixed+1, Math.min(180, Math.round(m)));
+  if(m===blocksMin(cBlocks())){ cLen=null; } else { cLen={pid:g.id, min:m}; }
+  render();
+}
+function cLenStep(d){ cLenSet((cLenOn()?blocksMin(cRunBlocks()):blocksMin(cBlocks()))+d); }
+function cLenReset(){ cLen=null; render(); }
+function cLenSave(){
+  var g=curProg(); if(!g||!cLenOn()) return;
+  var bs=cRunBlocks(), m=blocksMin(bs);
+  if(!confirm("「"+g.name+"」を合計"+m+"分の形で保存しますか。\n\n次からはこの長さが基本になります（ウォームアップ・クールダウンは今のまま）。")) return;
+  g.blocks=cClone(bs); cLen=null; save(); render();
+}
+function cLenRow(){
+  var on=cLenOn(), base=blocksMin(cBlocks()), cur=on?blocksMin(cRunBlocks()):base;
+  var pick=[30,40,50].map(function(m){
+    return `<button class="btn ${cur===m?"":"ghost"}" style="margin-top:0;flex:1" onclick="cLenSet(${m})">${m}分</button>`;
+  }).join("");
+  return `<div class="bigsub" style="margin:8px 0 4px">⏱ 合計の長さ（この回だけ・メインだけ伸び縮み）</div>
+    <div class="row" style="margin-top:0">
+      <button class="btn ghost" style="margin-top:0;flex:1" onclick="cLenStep(-5)">−5分</button>${pick}
+      <button class="btn ghost" style="margin-top:0;flex:1" onclick="cLenStep(5)">＋5分</button>
+    </div>
+    ${on?`<p class="note" style="margin:6px 0 0">登録した長さは${base}分です。今日は<strong>${cur}分</strong>で走ります。</p>
+    <div class="row">
+      <button class="btn ghost" style="margin-top:0" onclick="cLenReset()">元の${base}分に戻す</button>
+      <button class="btn ghost" style="margin-top:0" onclick="cLenSave()">💾 この長さで保存</button>
+    </div>`:""}`;
+}
 function blockMin(b){
   if(!b) return 0;
   if(b.type==="interval"){
@@ -1374,7 +1438,7 @@ function applyAllAdvice(){ allAdvice().forEach(function(a){ applyAdvice(a.bi); }
 
 /* ---------- ホームのカード ---------- */
 function cardioCard(hideSec){
-  var g=curProg(), bs=cBlocks(), p=cPlan(), n=DB.cardio.length;
+  var g=curProg(), bs=cRunBlocks(), p=cRunPlan(), n=DB.cardio.length;   /* v37: 表示はその回の長さ */
   var last=n?DB.cardio[n-1]:null, advs=allAdvice();
   var adv="";
   if(advs.length){
@@ -1404,6 +1468,7 @@ function cardioCard(hideSec){
     <div style="font-size:17px;font-weight:700;color:#e0a86a;margin-bottom:2px">${esc(g?g.name:"（未選択）")}</div>
     <div class="bigsub" style="margin-bottom:8px">合計 ${blocksMin(bs)}分 ／ ${bs.length}ブロック</div>
     ${bs.map(function(b,i){return `<div class="prev">${blockLine(b,i)}</div>`}).join("")}
+    ${cLenRow()}
     ${adv}
     <button class="btn" onclick="cStart()">${isBike()?"こぐ":"走る"}（区間タイマーを動かす）</button>
     <div class="row">
@@ -1421,7 +1486,7 @@ function cardioCard(hideSec){
 }
 
 /* ---------- 今日のプログラムを選ぶ ---------- */
-function cProgPick(id){ cSet().curProg=id; cHold={}; save(); go("cardio"); }
+function cProgPick(id){ cSet().curProg=id; cHold={}; cLen=null; save(); go("cardio"); }
 function cProgDel(id){
   var g=cProgs().filter(function(x){return x.id===id;})[0]; if(!g) return;
   if(cProgs().length<=1){ alert("プログラムは1つ以上必要です。"); return; }
@@ -1622,7 +1687,7 @@ function cStart(){
      iOSでは押した瞬間に音を開通させておかないと無音になる（同日のv6と同じ理由）。 */
   unlockAudio();
   delete cSet().lastBak;   /* v33: 新しく走り出したら、前の回へ戻る口は閉じる */
-  cRun={start:Date.now(), plan:cClone(cPlan()), blocks:cClone(cBlocks()),
+  cRun={start:Date.now(), plan:cClone(cRunPlan()), blocks:cClone(cRunBlocks()),   /* v37: その回の長さ */
         progId:(curProg()||{}).id, progName:(curProg()||{}).name||"",
         kind:kindOf(curProg()),   /* v26 */
         lost:0, paused:false, pauseAt:0, chimed:{}, rates:{},
@@ -1630,8 +1695,8 @@ function cStart(){
            plan0 = 走り出したときの設定の控え。cRun.plan は変更のたびに上書き
            されるため、比較の相手がいなくなる（blocks は残るが、インターバルを
            展開した形ではないので区間どうしで並べられない）。 */
-        plan0:cClone(cPlan()), edits:[], segW:{"s0":0}, pAcc:0,
-        tgtSec:Math.round(cTotal(cPlan())*60)};   /* v35: 走り出したときの合計（そろえる相手） */
+        plan0:cClone(cRunPlan()), edits:[], segW:{"s0":0}, pAcc:0,
+        tgtSec:Math.round(cTotal(cRunPlan())*60)};   /* v35: 走り出したときの合計（そろえる相手） */
   cSaveRun();
   if(navigator.wakeLock&&navigator.wakeLock.request){
     navigator.wakeLock.request("screen").then(function(w){cWake=w}).catch(function(){});
@@ -2195,7 +2260,7 @@ function cinSave(){
   DB.cardio.push(rec);
   cNextApply();   /* v33: 「次回もこの設定で」 */
   if(cBuf.bak) cSet().lastBak={date:rec.date, savedAt:Date.now(), bak:cBuf.bak};   /* v33 */
-  save(); cBuf=null; cHold={};
+  save(); cBuf=null; cHold={}; cLen=null;   /* v37: 長さの選び直しは走り終えたら戻す */
   if(autoHub()) return;   /* v25: 有酸素を保存したら、そのまま記録ハブで自動送信 */
   go("cardio");
 }
