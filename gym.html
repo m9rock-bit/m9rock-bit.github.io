@@ -362,7 +362,7 @@ const CARDIO_DEF={
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v37 ・ 2026-12-03";
+const APPVER="B.M.C. ジム v39 ・ 2026-12-09";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
 
@@ -1187,26 +1187,49 @@ function cPlan(){ return expand(cBlocks()); }
    ■ 走り出し（cStart）と「あとから記録」の既定は cRunBlocks()／cRunPlan() を使う。編集・評価の上げ下げは今までどおり cBlocks()。 */
 var cLen=null;   /* {pid, min} */
 function cLenOn(){ var g=curProg(); return !!(cLen && g && cLen.pid===g.id); }
+/* v38 (2026-12-09・日次ノート 🤖 AIへ 08:21「有酸素／時間を調整したら、インターバルのセットの時間が動かない」・見回り代行):
+   v37 はセットがあるとセットだけを伸び縮みさせ、インターバルの区間は動かなかった。セットが無いときも繰り返し回数で合わせていたので
+   区間の時間は動かず、1ループより小さい増減（＋5分で1ループ6分など）では何も変わらず、−5／＋5 を押しても止まって見えた。
+   ■ 増減は、メイン（セット・インターバル）の長さの比で配る。セット＝分数（1分単位）／インターバル＝各区間の分数（30秒単位・回数は変えない）。
+   ■ 端数は一番長いセットへ。セットが無ければ、一番長い区間を30秒単位で（回数ぶんまとめて）合わせる。ウォームアップ・クールダウンは今までどおり動かさない。 */
+/* v39 (2026-12-09・チャットのご指示「インターバルの各セットの時間を延ばすのではなく、回数で調整する」):
+   ■ インターバルは区間の分数を変えず、繰り返し回数（ループ）で合わせる。セット（work）は今までどおり分数で合わせる。
+   ■ 増減はメインの長さの比で配り、インターバルの分は「1ループの長さ」で割って回数に丸める（1回より少なくしない）。
+   ■ 残った端数は一番長いセットへ。セットが無ければ、1ループが一番長いインターバルの回数で合わせる（ねらいに一番近い回数）。 */
+function loopMin(b){ return (b.segs||[]).reduce(function(a,x){return a+(+x.min||0)},0); }
 function scaleBlocks(bs,tgt){
   var out=cClone(bs||[]);
-  var fixed=0, main=0, works=[], ints=[];
+  var fixed=0, mains=[];
   out.forEach(function(b,i){
     if(b.type==="warm"||b.type==="cool") fixed+=blockMin(b);
-    else { main+=blockMin(b); if(b.type==="interval") ints.push(i); else works.push(i); }
+    else mains.push(i);
   });
+  var main=mains.reduce(function(a,i){return a+blockMin(out[i])},0);
   var delta=Math.round(tgt)-(fixed+main);
-  if(!delta || (!works.length && !ints.length)) return out;
-  if(works.length){
-    var wsum=works.reduce(function(a,i){return a+(+out[i].min||0)},0)||works.length;
-    var given=0, big=works[0];
-    works.forEach(function(i){
-      if((+out[i].min||0)>(+out[big].min||0)) big=i;
-      var d=Math.trunc(delta*((+out[i].min||1)/wsum)); out[i].min=Math.max(1,(+out[i].min||0)+d); given+=d;
-    });
-    out[big].min=Math.max(1,(+out[big].min||0)+(delta-given));
-  }else{
-    var b=out[ints[0]], loop=(b.segs||[]).reduce(function(a,x){return a+(+x.min||0)},0)||1;
-    b.reps=Math.max(1,Math.round(+b.reps||1)+Math.round(delta/loop));
+  if(!delta || !mains.length || main<=0) return out;
+  mains.forEach(function(i){
+    var b=out[i], L=blockMin(b), d=delta*(L/main);
+    if(b.type==="interval"){
+      var LL=loopMin(b); if(LL<=0) return;
+      var reps=Math.max(1,Math.round(+b.reps||1));
+      b.reps=Math.max(1, reps+Math.round(d/LL));
+    }else{
+      b.min=Math.max(1, Math.round((+b.min||0)+d));
+    }
+  });
+  var rest=Math.round(tgt)-blocksMin(out);
+  var works=mains.filter(function(i){return out[i].type!=="interval";});
+  if(rest && works.length){
+    var big=works[0];
+    works.forEach(function(i){ if((+out[i].min||0)>(+out[big].min||0)) big=i; });
+    out[big].min=Math.max(1,(+out[big].min||0)+rest);
+  }else if(rest){
+    var ivs=mains.filter(function(i){return out[i].type==="interval" && loopMin(out[i])>0;});
+    if(ivs.length){
+      var k=ivs[0]; ivs.forEach(function(i){ if(loopMin(out[i])>loopMin(out[k])) k=i; });
+      var ib=out[k], r0=Math.max(1,Math.round(+ib.reps||1));
+      ib.reps=Math.max(1, r0+Math.round(rest/loopMin(ib)));
+    }
   }
   return out;
 }
@@ -1219,7 +1242,7 @@ function cLenSet(m){
   if(m===blocksMin(cBlocks())){ cLen=null; } else { cLen={pid:g.id, min:m}; }
   render();
 }
-function cLenStep(d){ cLenSet((cLenOn()?blocksMin(cRunBlocks()):blocksMin(cBlocks()))+d); }
+function cLenStep(d){ cLenSet((cLenOn()?cLen.min:blocksMin(cBlocks()))+d); }   /* v38: ねらいの長さから足し引き（区間の刻みで実際の長さが動かなくても止まらない） */
 function cLenReset(){ cLen=null; render(); }
 function cLenSave(){
   var g=curProg(); if(!g||!cLenOn()) return;
@@ -1228,16 +1251,16 @@ function cLenSave(){
   g.blocks=cClone(bs); cLen=null; save(); render();
 }
 function cLenRow(){
-  var on=cLenOn(), base=blocksMin(cBlocks()), cur=on?blocksMin(cRunBlocks()):base;
+  var on=cLenOn(), base=blocksMin(cBlocks()), cur=on?blocksMin(cRunBlocks()):base, aim=on?cLen.min:base;   /* v38 */
   var pick=[30,40,50].map(function(m){
-    return `<button class="btn ${cur===m?"":"ghost"}" style="margin-top:0;flex:1" onclick="cLenSet(${m})">${m}分</button>`;
+    return `<button class="btn ${aim===m?"":"ghost"}" style="margin-top:0;flex:1" onclick="cLenSet(${m})">${m}分</button>`;
   }).join("");
   return `<div class="bigsub" style="margin:8px 0 4px">⏱ 合計の長さ（この回だけ・メインだけ伸び縮み）</div>
     <div class="row" style="margin-top:0">
       <button class="btn ghost" style="margin-top:0;flex:1" onclick="cLenStep(-5)">−5分</button>${pick}
       <button class="btn ghost" style="margin-top:0;flex:1" onclick="cLenStep(5)">＋5分</button>
     </div>
-    ${on?`<p class="note" style="margin:6px 0 0">登録した長さは${base}分です。今日は<strong>${cur}分</strong>で走ります。</p>
+    ${on?`<p class="note" style="margin:6px 0 0">登録した長さは${base}分です。今日は<strong>${cur}分</strong>で走ります。${cur!==aim?`（インターバルは1回ぶんの長さ単位で増減するので、ねらいの${aim}分に近い長さです）`:""}インターバルは区間の時間を変えず、<strong>回数</strong>で合わせます。</p>
     <div class="row">
       <button class="btn ghost" style="margin-top:0" onclick="cLenReset()">元の${base}分に戻す</button>
       <button class="btn ghost" style="margin-top:0" onclick="cLenSave()">💾 この長さで保存</button>
@@ -1827,7 +1850,8 @@ function cBalTargets(q){
   var p=cRun.plan, grp=[[],[],[]];
   for(var j=q.i;j<p.length;j++){   /* いま走っている区間も含める（飛ばした直後は、次のセットが「いま」になっているため） */
     var s=p[j]; if(!s || s.lb==="追加") continue;
-    grp[s.bt==="work"?0:(s.bt==="interval"?1:2)].push(j);
+    if(s.bt==="interval") continue;   /* v39: インターバルの区間の時間は伸び縮みさせない（回数で合わせるのは走る前の「⏱ 合計の長さ」で） */
+    grp[(s.bt==="work")?0:1].push(j);
   }
   for(var g=0;g<3;g++) if(grp[g].length) return grp[g];
   return [];
