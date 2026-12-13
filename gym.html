@@ -260,7 +260,21 @@ textarea{width:100%;height:120px;background:#12151c;border:1px solid #303a4a;col
        こちらは v7 としています。
    ========================================================================= */
 
-const KEY="bmc_gym_v1";
+/* v40（2026-12-13・Code・ご本人「routine と同じコンセプトでフィードバックとデモ環境を」）: 🧪 デモ。
+   ?demo で開いたとき、または ⋯ ホームの「🧪 デモで試す」を押したとき（sessionStorage bmc_demo＝routine と同じ印）。
+   ★記録は別の引き出し（bmc_gym_demo）。本番の記録・前回値・グラフには混ざらない。
+   ★デモでは記録ハブ（log.html）を開かない・ショートカット（休憩タイマー・有酸素の案内）を呼ばない（extGo）。 */
+var DEMO=/[?&]demo\b/.test(location.search)||function(){try{return sessionStorage.getItem("bmc_demo")==="1"}catch(e){return false}}();
+function demoEnter(){try{sessionStorage.setItem("bmc_demo","1")}catch(e){}location.reload()}
+function demoLeave(){try{sessionStorage.removeItem("bmc_demo")}catch(e){}if(/[?&]demo\b/.test(location.search))location.href=location.pathname;else location.reload()}
+/* 外へ飛ぶ（ショートカット・記録ハブ）のは必ずここを通す。デモでは止めて、画面に一言だけ出す。 */
+function extGo(u){
+  if(DEMO){ try{ console.log("[demo] 送らずに止めました: "+String(u).slice(0,200)); }catch(e){}
+    try{ fbToast(/^shortcuts:/i.test(u)?"🧪 デモなのでショートカットは呼びません":"🧪 デモなので記録ハブへは送りません"); }catch(e){}
+    return false; }
+  location.href=u; return true;
+}
+const KEY=DEMO?"bmc_gym_demo":"bmc_gym_v1";
 const PROG_FROM=new Date(2026,8,1).getTime();   /* 2026-09-01 から重量アップの案内を出す */
 
 /* ---------- プログラム定義（筋トレプログラム_2026-08-08 §1・§2） ---------- */
@@ -362,7 +376,7 @@ const CARDIO_DEF={
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v39 ・ 2026-12-09";
+const APPVER="B.M.C. ジム v40 ・ 2026-12-13";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
 
@@ -1006,7 +1020,7 @@ function startRest(){
 function restHandOff(sec){
   if(!DB.settings.restIph) return false;
   const nm=String(DB.settings.restSc||"").trim(); if(!nm) return false;
-  try{ location.href="shortcuts://run-shortcut?name="+encodeURIComponent(nm)+"&input=text&text="+Math.max(1,Math.round(sec)); return true; }
+  try{ return extGo("shortcuts://run-shortcut?name="+encodeURIComponent(nm)+"&input=text&text="+Math.max(1,Math.round(sec))); }
   catch(e){ return false; }
 }
 function restIphToggle(){ DB.settings.restIph=!DB.settings.restIph; save(); render(); }
@@ -1637,9 +1651,8 @@ function cGuideArm(plan){
   var txt=cGuideText(plan);
   if(!txt) return false;
   try{
-    location.href="shortcuts://run-shortcut?name="+encodeURIComponent(nm)
-      +"&input=text&text="+encodeURIComponent(txt);
-    return true;
+    return extGo("shortcuts://run-shortcut?name="+encodeURIComponent(nm)
+      +"&input=text&text="+encodeURIComponent(txt));
   }catch(e){ return false; }
 }
 /* v33: 掛け直し。★必ず指で押した操作の中から呼ぶ（画面がショートカットAppへ飛ぶ）。
@@ -1652,7 +1665,7 @@ function cGuideRearm(){
   var txt=cGuideText(cRun.plan, {i:q.i, left:q.left});
   if(!txt) return false;
   cRun.reArmAt=Date.now(); cSaveRun();
-  try{ location.href="shortcuts://run-shortcut?name="+encodeURIComponent(nm)+"&input=text&text="+encodeURIComponent(txt); return true; }
+  try{ return extGo("shortcuts://run-shortcut?name="+encodeURIComponent(nm)+"&input=text&text="+encodeURIComponent(txt)); }
   catch(e){ return false; }
 }
 /* ===== v33: 間違えて「終わった（記録する）」を押したときの再開 =====
@@ -2294,7 +2307,7 @@ function cinSave(){
    筋トレだけの日は従来どおり「📤 記録を送る」で送る（筋トレのあとに有酸素へ行く途中で Obsidian へ飛ばないため）。 */
 function autoHub(){
   if(DB.settings.autoSend===false) return false;
-  try{ location.href = "log.html#auto"; return true; }catch(e){ return false; }
+  try{ return extGo("log.html#auto"); }catch(e){ return false; }   /* v40: デモでは開かずに false（そのまま次の画面へ） */
 }
 function cardioToday(){
   var d=new Date(); d.setHours(0,0,0,0); var t=d.getTime();
@@ -3874,6 +3887,7 @@ function viewHome(){
   ${stHomeCard()}
   <button class="btn ghost" onclick="wsGo()">🔥 筋トレ前のほぐしの中身（見る・取り込む）</button>
   <button class="btn ghost" onclick="bkGo()">💾 バックアップ（書き出し・読み込み）</button>
+  ${DEMO?"":`<button class="btn ghost" onclick="demoEnter()">🧪 デモで試す（本番の記録とは別。上の帯の「本番に戻る」で戻れます）</button>`}
   ${showProgress() ? "" : `<p class="note">重さを上げるルール（3セットとも上限回数を2回続けたら1段上げる）は、<strong>9/1から</strong>案内します。それまでは記録だけ残ります。</p>`}
   <p class="note" style="text-align:center;opacity:.45;margin-top:14px">${APPVER}</p>`;
 }
@@ -5162,8 +5176,95 @@ function fbInit(){
   document.body.appendChild(t);
 }
 
+/* ===== v40（2026-12-13・Code）: 🗒 指さしコメント（routine v199〜v202 と同じ形）＋ 🧪 デモ =====
+   ★古い「気になったことを記録」（fbInit・上の FB）は入口だけ外した（コードは残す）。未送信の分は1回だけ指さしの一覧へ移す。
+   ★gym 特有：プログラム（筋トレ・有酸素・ほぐし・ストレッチ）について書いたときは、いまのプログラムの中身を
+     取り込みの書式（#BMC-GYM / #BMC-CARDIO / #BMC-STRETCH ほか）で一緒にコピーする。チャットでその書式の修正版を返す
+     → 📥 テキストから取り込む に貼れば入れ替わる（ジムの A・B・C はコードの中なので、Code が版を上げて入れる）。
+   ★保存の引き出しは routine と別（同じ github.io の中で localStorage を共有するため）。 */
+function ptToastEl(){ if(!document.getElementById("fbToast")){ var t=document.createElement("div"); t.id="fbToast"; document.body.appendChild(t); } }
+function ptStrength(r, env){
+  try{
+    if(isUP(r)){ var g=uProg(r); if(!g) return null; return {label:"筋トレ「"+(g.name||"")+"」", text:gToTextProg(g), note:"同じ「ルーティン名:」で貼ると中身が入れ替わります（前回の重さは同じ種目名で続きます）。"}; }
+    var lb=envLabel(env).replace(/^[^ ]+ /,"");
+    return {label:"筋トレ "+r+"（"+lb+"）", text:gToText(env),
+      note:(env==="gym" ? "ジムの A・B・C はアプリのコードの中にあるので、修正版は Code が版を上げて入れます（この書式で返してもらえれば足ります）。"
+                        : "この書式の修正版を 📥 テキストから取り込む に貼ると、自宅の9枠の中身が入れ替わります。")};
+  }catch(e){ return null; }
+}
+function ptCardio(){
+  try{
+    var id=(cRun&&cRun.progId)||(cBuf&&cBuf.progId)||null;
+    var g=(id&&cProgs().filter(function(x){return x.id===id;})[0])||curProg(); if(!g) return null;
+    return {label:"有酸素「"+(g.name||"")+"」", text:progToCText(g), note:"同じプログラム名で 📥 取り込む に貼ると入れ替わります。"};
+  }catch(e){ return null; }
+}
+function ptWarm(){
+  try{
+    if(DB.wrun && DB.wrun.mode==="stretch"){ var p=stGet(DB.wrun.sid); if(p) return {label:"ストレッチ「"+p.name+"」", text:stProgToText(p), note:"同じプログラム名で 🧘 ストレッチの取り込みに貼ると上書きされます。"}; }
+    var k=(DB.wrun&&DB.wrun.k)||wsSlot; if(!k) return null;
+    return {label:"🔥 ほぐし（"+k+"）", text:warmToText(k), note:"🔥 筋トレ前のほぐしの中身 → この枠の取り込みに貼ると入れ替わります。"};
+  }catch(e){ return null; }
+}
+/* 候補と、どれを最初から選んでおくか（画面で決まるときだけ選んでおく。ホームなどは「付けない」から） */
+function ptProgCands(){
+  var v="home"; try{ v=view; }catch(e){}
+  var C=[], def=-1, add=function(x,isDef){ if(!x) return; for(var i=0;i<C.length;i++){ if(C[i].label===x.label){ if(isDef) def=i; return; } } C.push(x); if(isDef) def=C.length-1; };
+  var cv=["cardio","crun","cin","cplan","cpick","cgraph","cspec","ctext"].indexOf(v)>=0;
+  var wv=["warm","wprompt","wset","wtext","wimp"].indexOf(v)>=0;
+  if((v==="work"||v==="ex") && DB.active) add(ptStrength(DB.active.routine, DB.active.env||"gym"), true);
+  else if(v==="uprog" && upId) add(ptStrength(upId, curEnv()), true);
+  else if(v==="edlist"||v==="edex") add(ptStrength(suggestRoutine(), curEnv()), true);
+  if(cv) add(ptCardio(), true);
+  if(wv) add(ptWarm(), true);
+  if(DB.active) add(ptStrength(DB.active.routine, DB.active.env||"gym"), false);
+  else add(ptStrength(suggestRoutine(), curEnv()), false);
+  add(ptCardio(), false);
+  if(DB.wrun) add(ptWarm(), false);
+  return {list:C, def:def};
+}
+window.ptInit=function(){if(window.__ptDone)return;window.__ptDone=1;ptToastEl();
+var PTK=DEMO?"bmc_gym_demo_pt":"bmc_gym_pt",PT_PATH=DEMO?"95_🧪デモ/🗒 デモの気づき.md":"20_Projects/Private/B.M.C/app/🗒 gym の気づき.md",pt={on:false,ctx:"",label:"",cands:[],pi:-1};
+function ptGet(){try{var a=JSON.parse(localStorage.getItem(PTK)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
+function ptPut(a){try{localStorage.setItem(PTK,JSON.stringify(a))}catch(e){}}
+function ptCtx(){try{return fbCtx()}catch(e){return"画面"}}
+/* 古い 🗒 の未送信を1回だけ移す（本番だけ。デモには古い記録が無い） */
+if(!DEMO){try{if(!localStorage.getItem(PTK+"_mig")){fbLoad();var old=FB.items.filter(function(x){return!x.sent});if(old.length){var a0=ptGet();old.forEach(function(x){a0.push({at:new Date(x.t).toISOString(),ctx:x.ctx||"",label:"",text:(x.cat||"")+(x.memo?"："+x.memo:"")+"（前の 🗒 から）"})});ptPut(a0);FB.items.forEach(function(x){x.sent=true});fbSave()}localStorage.setItem(PTK+"_mig","1")}}catch(e){}}
+var st=document.createElement("style");st.textContent="#ptBtn{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:24px;border:1px solid #6b55a8;background:#3a2a5a;color:#fff;font-size:21px;z-index:9100;padding:0;font-family:inherit}#ptBar{position:fixed;left:0;right:0;top:0;z-index:9101;background:#ffd88a;color:#222;font-size:14px;padding:10px 12px;text-align:center;display:none}#ptBar.on{display:block}#ptWrap{position:fixed;left:0;right:0;bottom:0;z-index:9102;background:#1a1f29;border-top:2px solid #6b55a8;padding:12px 12px calc(14px + env(safe-area-inset-bottom));max-height:75vh;overflow:auto;display:none;color:#e6ebf2;font-size:14px}#ptWrap.on{display:block}#ptWrap textarea{width:100%;box-sizing:border-box;min-height:84px;font-size:16px;background:#0f131a;color:#e6ebf2;border:1px solid #2f3947;border-radius:8px;padding:8px;font-family:inherit}#ptWrap .ptb{display:inline-block;margin:8px 6px 0 0;padding:9px 12px;border-radius:8px;border:1px solid #2f3947;background:#232a36;color:#e6ebf2;font-size:14px;text-decoration:none;font-family:inherit}#ptWrap .ptb.go{background:#6b55a8;border-color:#6b55a8;color:#fff}#ptWrap .ptb.sel{border-color:#ffd88a;color:#ffd88a}#ptWrap .ptw{color:#ffd88a;font-weight:bold}#ptWrap li{margin:6px 0}.ptHit{outline:3px solid #ffd88a!important;outline-offset:2px}";document.head.appendChild(st);
+var btn=document.createElement("button");btn.id="ptBtn";btn.type="button";btn.textContent="🗒";btn.setAttribute("aria-label","指さしコメント");document.body.appendChild(btn);var bar=document.createElement("div");bar.id="ptBar";bar.innerHTML='コメントしたい所をタップしてください <a href="#" id="ptStop" style="color:#5a3fa0;margin-left:8px">やめる</a>';document.body.appendChild(bar);var wrap=document.createElement("div");wrap.id="ptWrap";document.body.appendChild(wrap);
+function ptText(a){var L=["","## "+new Date().toLocaleString("ja-JP")+(DEMO?" のデモ":" の本番")+"（gym "+String(APPVER).replace(/^B\.M\.C\. ジム /,"")+"）"];var P=[],PI={};a.forEach(function(x){L.push("- [ ] 📍 "+x.ctx+"："+(x.label?"「"+x.label+"」":"（画面全体）")+" — "+String(x.text||"").replace(/\n+/g," / ")+(x.prog?"（📎 "+x.prog.label+"）":""));if(x.prog){if(PI[x.prog.label]==null){PI[x.prog.label]=P.length;P.push(x.prog)}else P[PI[x.prog.label]]=x.prog}});P.forEach(function(p){L.push("","### 📎 いまのプログラム："+p.label,"上のコメントをふまえた修正版を、下と同じ書式のテキストで返してください（gym の 📥 テキストから取り込む に貼れる形）。"+(p.note?p.note:""),"```",p.text,"```")});return L.join("\n")+"\n"}
+function ptUri(t){return"obsidian://advanced-uri?vault="+encodeURIComponent(FB.vault||"My Valut")+"&filepath="+encodeURIComponent(PT_PATH)+"&mode=append&data="+encodeURIComponent(t)}
+function ptList(){var a=ptGet(),un=a.filter(function(x){return!x.sent});var h='<div style="margin-top:12px;border-top:1px solid #2f3947;padding-top:10px"><b>たまったコメント '+un.length+'件</b>';if(un.length){h+='<ul style="padding-left:18px;margin:6px 0">'+a.map(function(x,i){return x.sent?"":'<li>📍 '+esc(x.ctx)+(x.label?"「"+esc(x.label)+"」":"")+"<br>"+esc(x.text)+(x.prog?'<br><small style="color:#c9b8f0">📎 '+esc(x.prog.label)+' の中身を付けます</small>':"")+' <a href="#" data-ptdel="'+i+'" style="color:#9aa6b8">消す</a></li>'}).join("")+"</ul>";h+='<a class="ptb go" href="#" id="ptCopy">📋 コピーしてチャットに貼る（'+un.length+'件）</a>';h+='<p style="color:#9aa6b8;font-size:12px;margin:6px 0 0">コピーしたら Claude のアプリを開いて、チャットに貼って送ってください。すぐ直します。📎 を付けたものは、プログラムの修正版（取り込みの書式）を返します。</p><textarea id="ptOut" readonly style="min-height:60px;font-size:12px">'+esc(ptText(un))+'</textarea>';if(fbCanSend())h+='<a class="ptb" id="ptSend" href="'+esc(ptUri(ptText(un)))+'">'+(DEMO?"Obsidian のデモのノートへ送る（控え）":"Obsidian の 🗒 gym の気づき へ送る（控え）")+'</a>'}if(pt.msg){h+='<p class="ptw" style="margin:8px 0 0">'+esc(pt.msg)+'</p>';pt.msg=""}if(a.some(function(x){return x.sent}))h+='<a class="ptb" href="#" id="ptClear">送った分を消す</a>';return h+"</div>"}
+function ptProgHtml(){if(!pt.cands.length)return"";var h='<div style="margin-top:8px;font-size:13px;color:#c9b8f0">📎 プログラムの中身を付けて、修正版をもらう</div>';h+='<a class="ptb'+(pt.pi<0?" sel":"")+'" href="#" data-ptpi="-1">付けない</a>';pt.cands.forEach(function(c,i){h+='<a class="ptb'+(pt.pi===i?" sel":"")+'" href="#" data-ptpi="'+i+'">'+esc(c.label)+'</a>'});return h}
+function ptShow(mode){var h="";if(mode==="write"){var keep=document.getElementById("ptTa");var kv=keep?keep.value:"";h='<div class="ptw">📍 '+esc(pt.ctx)+(pt.label?"：「"+esc(pt.label)+"」":"")+'</div><textarea id="ptTa" placeholder="ここに一言（例：この種目のやり方が分からない・回数が多すぎる・押しても何も起きない）">'+esc(kv)+'</textarea>'+ptProgHtml()+'<br><a class="ptb go" href="#" id="ptSave">保存</a><a class="ptb" href="#" id="ptAgain">指し直す</a><a class="ptb" href="#" id="ptClose">閉じる</a>'}else{h='<b>🗒 指さしコメント'+(DEMO?"（デモ）":"")+'</b><br><a class="ptb go" href="#" id="ptPoint">👆 場所を指してコメントする</a><a class="ptb" href="#" id="ptWhole">この画面全体にコメント</a><a class="ptb" href="#" id="ptClose">閉じる</a>'}wrap.innerHTML=h+(mode==="write"?"":ptList());wrap.className="on";var ta=document.getElementById("ptTa");if(ta&&!kv)setTimeout(function(){try{ta.focus()}catch(e){}},50)}
+function ptBegin(){var c=ptProgCands();pt.cands=c.list;pt.pi=c.def;pt.ctx=ptCtx()}
+function ptClose(){wrap.className="";bar.className="";pt.on=false}
+function ptStart(){wrap.className="";pt.on=true;bar.className="on"}
+function ptLabel(el){var t=el.closest("button,a,label,h1,h2,h3,h4,.ex,.btn,li,summary")||el;var s=String(t.innerText||t.textContent||"").replace(/\s+/g," ").trim();if(!s){s=String(el.getAttribute&&el.getAttribute("aria-label")||"").trim()}return{el:t,s:s.length>40?s.slice(0,40)+"…":s}}
+btn.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();if(pt.on){ptClose();return}if(wrap.className==="on"){ptClose();return}ptShow("menu")});
+window.addEventListener("click",function(e){if(!pt.on)return;var t=e.target;if(!t||t.closest("#ptBtn,#ptBar,#ptWrap"))return;e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();var r=ptLabel(t);try{r.el.classList.add("ptHit");setTimeout(function(){r.el.classList.remove("ptHit")},1500)}catch(x){}pt.on=false;bar.className="";ptBegin();pt.label=r.s;wrap.innerHTML="";ptShow("write")},true);
+document.addEventListener("click",function(e){var t=e.target;if(!t||!t.closest)return;if(t.id==="ptStop"){e.preventDefault();ptClose();return}if(!t.closest("#ptWrap"))return;var id=t.id;if(id==="ptPoint"||id==="ptAgain"){e.preventDefault();ptStart()}else if(id==="ptWhole"){e.preventDefault();ptBegin();pt.label="";wrap.innerHTML="";ptShow("write")}else if(t.getAttribute("data-ptpi")!=null){e.preventDefault();pt.pi=+t.getAttribute("data-ptpi");ptShow("write")}else if(id==="ptClose"){e.preventDefault();ptClose()}else if(id==="ptSave"){e.preventDefault();var ta=document.getElementById("ptTa"),v=ta?ta.value.trim():"";if(!v){ta&&ta.focus();return}var a=ptGet(),c=pt.pi>=0?pt.cands[pt.pi]:null;a.push({at:new Date().toISOString(),ctx:pt.ctx,label:pt.label,text:v,prog:c?{label:c.label,text:c.text,note:c.note||""}:null});ptPut(a);ptShow("menu")}else if(id==="ptSend"){var a2=ptGet();a2.forEach(function(x){x.sent=true});ptPut(a2);setTimeout(function(){ptShow("menu")},400)}else if(id==="ptCopy"){e.preventDefault();var ta2=document.getElementById("ptOut"),txt=ta2?ta2.value:"";var done=function(){var a4=ptGet();a4.forEach(function(x){x.sent=true});ptPut(a4);pt.msg="コピーしました。Claude のチャットに貼ってください。";ptShow("menu")};var fb=function(){try{ta2.removeAttribute("readonly");ta2.focus();ta2.select();ta2.setSelectionRange(0,txt.length);var ok=document.execCommand("copy");ta2.setAttribute("readonly","");if(ok)done();else{pt.msg="自動でコピーできませんでした。上の欄を長押しして「すべてを選択」→「コピー」してください。";ptShow("menu")}}catch(x){}};try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,fb);else fb()}catch(x){fb()}}else if(id==="ptClear"){e.preventDefault();ptPut(ptGet().filter(function(x){return!x.sent}));ptShow("menu")}else if(t.getAttribute("data-ptdel")!=null){e.preventDefault();var a3=ptGet();a3.splice(+t.getAttribute("data-ptdel"),1);ptPut(a3);ptShow("menu")}},true)};
+
+/* 🧪 デモ：最初に入れるお試しの記録（過去2週間・A/B/C と有酸素）と、上の帯・記録ハブへのリンクの止め */
+(function(){if(!DEMO)return;
+function seed(){var now=Date.now(),day=864e5,R=["A","B","C"],k=0;
+  [13,11,9,6,4,2].forEach(function(n){var r=R[k%3];k++;var t0=now-n*day;t0=new Date(t0).setHours(7,10,0,0);
+    var sets=[];exOf(r).forEach(function(e0,j){var e=def(e0.id,"gym"),ld=loadOf(e);for(var s=0;s<3;s++){var rec={id:e0.id,w:(ld==="kg"?(+e.w||0):0),reps:Math.max(1,(+e.reps||10)-s+(n<5?1:0)),t:t0+(j*3+s)*90e3,ld:ld};if(ld==="band")rec.bd=e.band||bands()[0];sets.push(rec)}});
+    DB.sessions.push({date:t0,routine:r,sets:sets,marked:false,env:"gym",sec:14*60+20,rest:REST_DEF})});
+  var g=curProg();[12,8,5,1].forEach(function(n,i){var t0=new Date(now-n*day).setHours(6,30,0,0);var bl=cClone(g.blocks||[]);
+    DB.cardio.push({date:t0,min:33,sec:0,plan:expand(bl),blocks:bl,progId:g.id,progName:g.name,rates:{},plan0:null,edits:[],segW:null,dist:Math.round((3.3+i*0.05)*100)/100,kcal:215+i*4,hard:2,memo:"デモの記録"})});
+  DB.demoSeeded=now;save()}
+if(!DB.demoSeeded)seed();
+window.demoReset=function(a){if(!window.__demoArm){window.__demoArm=1;if(a)a.textContent="もう一度押すと最初に戻します";setTimeout(function(){window.__demoArm=0;if(a)a.textContent="最初に戻す"},5000);return}try{localStorage.removeItem(KEY);localStorage.removeItem("bmc_gym_demo_pt")}catch(e){}location.reload()};
+var b=document.createElement("div");b.style.cssText="position:sticky;top:0;z-index:50;background:#3a2a5a;color:#e9dcff;font-size:12px;padding:5px 10px;text-align:center";
+b.innerHTML='🧪 デモ（本番の記録とは別・記録ハブへは送りません・ショートカットは止めます） <a href="#" onclick="demoReset(this);return false" style="color:#ffd88a;margin-left:6px">最初に戻す</a> <a href="#" onclick="demoLeave();return false" style="color:#ffd88a;margin-left:6px">本番に戻る</a>';
+document.body.insertBefore(b,document.body.firstChild);
+document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;var h=a.getAttribute("href")||"";if(/^log\.html/i.test(h)||/^shortcuts:/i.test(h)){e.preventDefault();extGo(h)}},true);
+})();
+
 render();
-fbInit();
+ptToastEl();
+try{ ptInit(); }catch(_p){}
 </script>
 </body>
 </html>
