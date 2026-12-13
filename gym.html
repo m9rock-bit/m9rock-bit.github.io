@@ -376,7 +376,7 @@ const CARDIO_DEF={
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v40 ・ 2026-12-13";
+const APPVER="B.M.C. ジム v41 ・ 2026-12-13";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
 
@@ -398,14 +398,20 @@ function userAlt(id, env){
 }
 function def(id, env){
   const base = ex(id); if(!base) return null;
-  if(!env || env==="gym") return base;
+  if(!env) return base;
+  if(env==="gym"){ const ug=userAlt(id,"gym"); return ug ? Object.assign({}, base, ug) : base; }   /* v41 */
   let e = base;
   if(ALT[id] && ALT[id][env]) e = Object.assign({}, e, ALT[id][env]);
   const u = userAlt(id, env);
   if(u) e = Object.assign({}, e, u);
   return e;
 }
-function isEditableEnv(env){ return env==="home_db" || env==="home_none"; }
+/* v41（2026-12-13・Code・ご本人「ジムのA BCのコードも中身が変えられるようにして。コードに埋め込まないこと」）:
+   ジムも編集できる場所にした。ご本人の編集は自宅と同じ入れ物 DB.settings.alt.gym[id]（端末のデータ）に入り、
+   PROGRAM は「最初の内容」としてだけ使う。以後ジムの A・B・C を変えるのに版は要らない
+   （🛠 種目を自分で決める／📥 テキストから取り込む〈場所: ジム〉）。記録ハブ（log.html）は alt[env][id].name を
+   すでに読むので、ハブの行の形も名前の引き方も変わらない。枠の数（9）と種目 id・過去の記録はそのまま。 */
+function isEditableEnv(env){ return env==="gym" || env==="home_db" || env==="home_none"; }
 function curEnv(){ return DB.settings.env || "gym"; }
 function envLabel(env){ const e=ENVS.filter(function(x){return x.id===env})[0]; return e?e.label:env; }
 
@@ -3235,7 +3241,7 @@ PROGRAM.map(function(e){ return "    "+e.id+"  … ルーティン"+e.r+" ／ "+
 "  ・ゴムバンドのときはバンドの呼び名をそのまま（いま登録されているのは "+bands().join(" / ")+"）",
 "",
 "■ 決まりごと",
-"  ・**場所は「自宅（ダンベルあり）」か「自宅（器具なし）」のどちらかです。**ジムの種目はこの道では変えません。",
+"  ・**場所は「ジム」「自宅（ダンベルあり）」「自宅（器具なし）」のどれかです。**書いた場所の9枠だけが入れ替わります（v41 からジムも）。",
 "  ・**セット数はこの書式では変わりません**（種目ごとの設定で、ジムと共通のため）。種目の画面で変えてください。",
 "  ・同じ枠を2行書いた場合は、**あとの行が残ります**。",
 "  ・書かなかった枠は、いまの内容がそのまま残ります（消えません）。",
@@ -3428,7 +3434,7 @@ function viewGImp(){
         return `<button class="btn ${x.id===gImpEnv?'':'ghost'}" style="margin-top:0" onclick="gImpEnv='${x.id}';render()">${x.label}</button>`;
       }).join("")}
     </div>
-    <p class="note">ジムの種目は、ここでは変えられません（8/31までの方針をそのまま守っています）。テキストに「場所:」の行があれば、そちらを優先します。</p>
+    <p class="note">ジムも選べます（v41〜）。テキストに「場所:」の行があれば、そちらを優先します。</p>
   </div>
   <button class="btn ghost" onclick="go('gspec')">AIに渡すフォーマットを見る・コピーする</button>
   <button class="btn ghost" onclick="gTextOpen(gImpEnv)">いまの内容をテキストで見る（AIに渡す元）</button>
@@ -3519,7 +3525,7 @@ function viewGImpC(){
     }).join("")}
   </div>
   ${b.errs.length?`<div class="warn"><b>読み取れなかった行があります。</b>取り込みは進められますが、下の行は無視されます。<br>${b.errs.map(function(x){return esc(x)}).join("<br>")}</div>`:``}
-  <div class="card"><p class="note">書かれていない枠は、いまの内容がそのまま残ります。<strong>セット数と過去の記録は変わりません。</strong>取り込んだあとは「🛠 自宅の種目を自分で決める」から1種目ずつ直せますし、各種目の「最初の内容に戻す」でいつでも戻せます。</p></div>
+  <div class="card"><p class="note">書かれていない枠は、いまの内容がそのまま残ります。<strong>セット数と過去の記録は変わりません。</strong>取り込んだあとは「🛠 種目を自分で決める」から1種目ずつ直せますし、各種目の「最初の内容に戻す」でいつでも戻せます。</p></div>
   ${b.items.length?`<button class="btn" onclick="gImpSave()">この内容で取り込む</button>`
                   :`<div class="warn">種目が1つも読み取れませんでした。左端の枠（記号かジム版の種目名）が書かれているか確認してください。</div>`}
   <button class="btn ghost" onclick="go('gimp')">テキストを直す</button>
@@ -3578,7 +3584,7 @@ function viewEdList(){
   }).join("");
   return `<h1>種目を自分で決める</h1>
   <p class="sub">代理で入れてある種目は<strong>ただの初期値</strong>です。実際にやっている種目に書き換えてください。<br>
-  <strong>ジム版はここでは変えられません</strong>（8/31までの方針を守るため）。過去の記録は何をしても変わりません。</p>
+  <strong>ジムの A・B・C もここで変えられます</strong>（v41〜。この端末のデータに入り、アプリの版は要りません）。過去の記録は何をしても変わりません。</p>
   ${edMsg?`<div class="card"><p class="note">${esc(edMsg)}</p></div>`:""}
   <div class="sec">どの環境の種目を入力しますか</div>
   <div class="card"><div class="row">
@@ -3597,7 +3603,8 @@ function viewEdEx(){
   const base=(function(){ let x=ex(edId); if(ALT[edId]&&ALT[edId][edEnv]) x=Object.assign({},x,ALT[edId][edEnv]); return x; })();
   return `<h1>種目を入力する</h1>
   <p class="sub">${envLabel(edEnv)} ／ ルーティン ${ex(edId).r}<br>
-  ジム版のこの枠は「${esc(ex(edId).name)}」です。<strong>同じ体の場所を使う種目</strong>に置き換えてください。</p>
+  ${edEnv==="gym" ? `種目名・重さ・回数・刻み・ひとことを変えられます。<strong>この枠の前回値・記録はそのまま続きます。</strong>`
+                  : `ジム版のこの枠は「${esc(def(edId,"gym").name)}」です。<strong>同じ体の場所を使う種目</strong>に置き換えてください。`}</p>
   ${edMsg?`<div class="card"><p class="note">${esc(edMsg)}</p></div>`:""}
   <div class="card">
     <label>種目名</label>
@@ -3636,7 +3643,7 @@ function viewEdEx(){
   <button class="btn" onclick="edSave()">この内容で保存する</button>
   <button class="btn ghost" style="${edResetArmed?'border-color:#7a4a4a;color:#ffb4b4':''}" onclick="edReset()">
     ${edResetArmed?'もう一度押すと最初の内容に戻します':'最初の内容に戻す'}</button>
-  <p class="note">最初の内容＝「${esc(base.name)}」（こちらで仮に置いた種目）です。</p>
+  <p class="note">最初の内容＝「${esc(base.name)}」${edEnv==="gym"?"":"（こちらで仮に置いた種目）"}です。</p>
   <button class="btn link" onclick="edResetArmed=false;edId=null;edBuf=null;go('edlist')">やめて戻る</button>
   <p class="note">保存しても<strong>過去の記録は何も変わりません。</strong>これまでに記録した分は、記録したときの内容のまま残ります。<br>
   前回値・重さアップの案内は、<strong>同じ環境の記録同士だけ</strong>で比べます。</p>`;
@@ -3854,8 +3861,9 @@ function viewHome(){
       }).join("")}
     </div>
     ${env!=="gym" ? `<p class="note">自宅代替は<strong>ジムのプログラムを置き換えるものではありません。</strong>ジム版の重量・セット数の方針（8/31まで上げない・増やさない）はここには適用されません。前回値・重さアップの案内は<strong>同じ環境の記録同士だけ</strong>で比較します。</p>` : `<p class="note">ジムに行けない日は、自宅（ダンベルあり／器具なし）に切り替えられます。</p>`}
-    ${isEditableEnv(env) ? `<button class="btn ghost" onclick="edList('${env}')">🛠 自宅の種目を自分で決める（バンドの登録もここ）</button>
-    <p class="note">いま入っている自宅の種目は<strong>こちらで仮に置いた初期値</strong>です。実際にやっている種目・バンドの強さに書き換えてください。</p>` : ""}
+    ${isEditableEnv(env) ? `<button class="btn ghost" onclick="edList('${env}')">🛠 ${env==="gym"?"ジムの A・B・C の中身を変える":"自宅の種目を自分で決める（バンドの登録もここ）"}</button>
+    ${env==="gym" ? `<p class="note">種目名・重さ・回数・ひとことを、この端末のデータとして変えられます。<strong>前回値と記録はそのまま続きます。</strong>まとめて変えるときは 📥 テキストから取り込む（場所: ジム）。</p>`
+                  : `<p class="note">いま入っている自宅の種目は<strong>こちらで仮に置いた初期値</strong>です。実際にやっている種目・バンドの強さに書き換えてください。</p>`}` : ""}
   </div>
 
   <div class="card">
@@ -5188,8 +5196,7 @@ function ptStrength(r, env){
     if(isUP(r)){ var g=uProg(r); if(!g) return null; return {label:"筋トレ「"+(g.name||"")+"」", text:gToTextProg(g), note:"同じ「ルーティン名:」で貼ると中身が入れ替わります（前回の重さは同じ種目名で続きます）。"}; }
     var lb=envLabel(env).replace(/^[^ ]+ /,"");
     return {label:"筋トレ "+r+"（"+lb+"）", text:gToText(env),
-      note:(env==="gym" ? "ジムの A・B・C はアプリのコードの中にあるので、修正版は Code が版を上げて入れます（この書式で返してもらえれば足ります）。"
-                        : "この書式の修正版を 📥 テキストから取り込む に貼ると、自宅の9枠の中身が入れ替わります。")};
+      note:"この書式の修正版を 📥 テキストから取り込む に貼ると、「場所:」の9枠の中身が入れ替わります（前回値・記録はそのまま続きます）。"};   /* v41: ジムも取り込める */
   }catch(e){ return null; }
 }
 function ptCardio(){
