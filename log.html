@@ -91,7 +91,7 @@ h1{font-size:21px;margin:2px 0 4px}
 var HKEY = "bmc_log_hub_v1";
 var RKEY = "bmc_routine_v1";
 var GKEY = "bmc_gym_v1";
-var APPVER = "B.M.C. 記録ハブ v19 ・ 2026-12-15";
+var APPVER = "B.M.C. 記録ハブ v20 ・ 2026-12-15";
 
 var H = {
   vault: "My Valut",
@@ -760,17 +760,46 @@ function render(){
 /* Obsidianから戻ってきたら作り直す（リンクを押した時には作り直さない） */
 try{
   document.addEventListener("visibilitychange", function(){
-    if(!document.hidden) render();
+    if(!document.hidden && location.hash !== "#embed") render();
   });
 }catch(e){}
 
 hLoad();
 try{ mig10(); }catch(e){}
+/* v20 (2026-12-15 routine v231・ご選択「ア」＝記録ハブを開いて送る1手をなくす):
+   routine が見えない枠でこのページを開き（log.html#embed）、ここの関数を直接呼ぶ。
+   ★行の組み立て（collect・8列＋#ID）はこのページだけが持つ。routine に写さない（2か所に持つとずれるため）。
+   ★呼ぶたびに hLoad() で印を読み直す（このページを別に開いて送った分と二重にしない）。
+   - all()  … まだ送っていない行を全部（PC の routine が実施ログのファイルへ直接書く。URI の長さの上限が無い）
+   - pack(n)… URI に入れたときの長さが n 以内に収まる分だけ（iPhone の 📤 反映に相乗りさせる）
+   - mark() … 送った印（このページの引き出し HKEY だけに書く。アプリ本体には書かない＝約束1のまま）
+   - file() … 今月の実施ログのパス */
+window.bmcLog = {
+  file: function(){ return fileName(); },
+  count: function(){ hLoad(); return unsentLog().length; },
+  all: function(){
+    hLoad();
+    var un = unsentLog();
+    return { ids: un.map(function(x){ return x.id; }), text: un.map(function(x){ return x.s + "\n"; }).join("") };
+  },
+  pack: function(budget){
+    hLoad();
+    var un = unsentLog(), ids = [], text = "";
+    for(var i=0;i<un.length;i++){
+      var nx = text + un[i].s + "\n";
+      if(dataEnc(nx).length > budget) break;
+      text = nx; ids.push(un[i].id);
+    }
+    return { ids: ids, text: text };
+  },
+  mark: function(ids, what){ hLoad(); markSent(ids || [], what); return true; }
+};
 /* v9 (2026-10-14): routine v61 の「🌅 起きた」から log.html#auto で開かれたら、
    未送信の実施ログを1回ぶん自動で送る（ご選択「朝『起きた』で送る」）。
    印は送る直前に付ける（手で押したときと同じ）。届かなければ設定の「未送信に戻す」で戻せる。
    1回で送るのは最大30行（URIの長さの上限はそのまま）。残りがあれば画面に残りの数が出る。 */
 (function(){
+  if(location.hash === "#embed") return;   /* v20: routine の見えない枠の中では画面を作らない */
   var auto = false;
   try{ auto = (location.hash === "#auto"); if(auto) history.replaceState(null, "", location.pathname + location.search); }catch(e){}
   render();
