@@ -91,7 +91,7 @@ h1{font-size:21px;margin:2px 0 4px}
 var HKEY = "bmc_log_hub_v1";
 var RKEY = "bmc_routine_v1";
 var GKEY = "bmc_gym_v1";
-var APPVER = "B.M.C. 記録ハブ v18 ・ 2026-11-21";
+var APPVER = "B.M.C. 記録ハブ v19 ・ 2026-12-15";
 
 var H = {
   vault: "My Valut",
@@ -345,6 +345,14 @@ function collect(){
     /* v7 (2026-10-04): 項目行は H.items が true のときだけ。既定では送らない。
        ご報告「ジムの記録が一度も届いていない」の原因＝項目行が1日数十行たまり、
        古い順15行ずつの送信ではgymの行まで順番が回らなかった。 */
+    /* v19 (2026-12-15): 🚉 駅画面（routine v228）。開いた・押した記録を1行ずつ。8列のまま、種別は「駅」。
+       名前は「🚉 駅画面」で固定（回数を名前で数えるため）。押した行の結果は選んだものの見出し（「｜」より前）。 */
+    var st = r.station && Array.isArray(r.station.log) ? r.station.log : [];
+    st.forEach(function(x){
+      if(!x || !x.t) return;
+      if(x.k === "open") add("so"+x.t, x.t, line(x.t, "routine", "駅", "🚉 駅画面", "開いた", "", "", "so"+x.t));
+      else if(x.k === "pick") add("sp"+x.t, x.t, line(x.t, "routine", "駅", "🚉 駅画面", "選んだ："+String(x.x||"").split("｜")[0].trim(), "", "", "sp"+x.t));
+    });
     if(H.items) (r.times||[]).forEach(function(x){
       if(!x || !x.t) return;
       if(x.sid === "sleep" || x.sid === "wake") return;
@@ -532,7 +540,11 @@ function isSent(id){ return H.sent.indexOf(id) >= 0; }
 function isGym(id){ return /^[gcv]/.test(id) || /^s\d+$/.test(id); }
 function unsentLog(){
   var a = collect().filter(function(x){ return !isSent(x.id); });
-  return a.filter(function(x){ return isGym(x.id); }).concat(a.filter(function(x){ return !isGym(x.id); }));
+  /* v19 (2026-12-15): ★routine の行が12月に1件も届かなかった原因はここ。gym の行を先に並べていたため、
+     1回15行（URIの長さの上限つき）の送信が毎日 gym で埋まり、routine の行は3週間ぶん後ろに溜まっていた
+     （12月の実施ログに届いた routine の行は 11/20〜11/25 のもの）。項目行は既定で送らない（v7）ので、
+     gym を先にする理由はもう無い。→ アプリを問わず古い順に送る。行の形は1文字も変えていない。 */
+  return a.slice().sort(function(p,q){ return p.t - q.t; });
 }
 function unsentDef(){ return defLines().concat(defLinesGym()).filter(function(x){ return !isSent(x.id); }); }
 
@@ -661,7 +673,9 @@ function render(){
      + '<b>記録そのものは各アプリの中に残ります。</b>ここが消えても記録は消えません。</p>';
 
   h += '<div class="card"><div class="big">'+un.length+'</div>'
-     + '<div class="bigsub">未送信（'+H.since+' 以降の全'+all.length+'件のうち）</div></div>';
+     + '<div class="bigsub">未送信（'+H.since+' 以降の全'+all.length+'件のうち）'
+     + (un.length ? '<br>routine '+un.filter(function(x){ return !isGym(x.id); }).length+'件・gym '+un.filter(function(x){ return isGym(x.id); }).length+'件。古い順に送ります。1回で送りきれないときは、戻ってからもう一度押してください' : '')
+     + '</div></div>';
 
   if(justSent){
     h += '<div class="card"><p class="note">前回 '+justSent+'件'+(justWhat?'（'+esc(justWhat)+'）':'')+'を送りました。'
