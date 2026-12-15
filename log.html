@@ -91,7 +91,7 @@ h1{font-size:21px;margin:2px 0 4px}
 var HKEY = "bmc_log_hub_v1";
 var RKEY = "bmc_routine_v1";
 var GKEY = "bmc_gym_v1";
-var APPVER = "B.M.C. 記録ハブ v20 ・ 2026-12-15";
+var APPVER = "B.M.C. 記録ハブ v21 ・ 2026-12-15";
 
 var H = {
   vault: "My Valut",
@@ -792,7 +792,18 @@ window.bmcLog = {
     }
     return { ids: ids, text: text };
   },
-  mark: function(ids, what){ hLoad(); markSent(ids || [], what); return true; }
+  mark: function(ids, what){ hLoad(); markSent(ids || [], what); return true; },
+  /* v21 (2026-12-15 routine v232・ご選択「全部 routine の中で済ませる」):
+     朝の自動送信と「今すぐ送る」を routine の画面から直接出すための1回分の送り先。
+     中身は #auto と同じ（batchOf・uriOf・1回最大 n 行）。印は付けない（routine が mark で付ける）。 */
+  send: function(maxRows){
+    hLoad();
+    var un = unsentLog();
+    var keep = H.maxRows; H.maxRows = Math.max(H.maxRows, maxRows || 0);
+    var path = fileName(), b = batchOf(un, path);
+    H.maxRows = keep;
+    return { ids: b.rows.map(function(x){ return x.id; }), n: b.rows.length, left: un.length - b.rows.length, uri: b.rows.length ? uriOf(b.text, path) : "" };
+  }
 };
 /* v9 (2026-10-14): routine v61 の「🌅 起きた」から log.html#auto で開かれたら、
    未送信の実施ログを1回ぶん自動で送る（ご選択「朝『起きた』で送る」）。
