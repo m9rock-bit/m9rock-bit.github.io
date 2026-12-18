@@ -91,7 +91,7 @@ h1{font-size:21px;margin:2px 0 4px}
 var HKEY = "bmc_log_hub_v1";
 var RKEY = "bmc_routine_v1";
 var GKEY = "bmc_gym_v1";
-var APPVER = "B.M.C. 記録ハブ v21 ・ 2026-12-15";
+var APPVER = "B.M.C. 記録ハブ v22 ・ 2026-12-19";
 
 var H = {
   vault: "My Valut",
@@ -787,7 +787,9 @@ window.bmcLog = {
     var un = unsentLog(), ids = [], text = "";
     for(var i=0;i<un.length;i++){
       var nx = text + un[i].s + "\n";
-      if(dataEnc(nx).length > budget) break;
+      /* v22 (2026-12-19): 1件目が枠に入らないとそこで止まり、相乗りが毎回0行になっていた。
+         まだ1行も載せていないうちは、入らない行を飛ばして次を探す（飛ばした行は次の回に送る）。 */
+      if(dataEnc(nx).length > budget){ if(ids.length) break; continue; }
       text = nx; ids.push(un[i].id);
     }
     return { ids: ids, text: text };
