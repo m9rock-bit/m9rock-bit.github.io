@@ -79,6 +79,14 @@ h2{font-size:15px;margin:0 0 3px}
 .cpadbox input{font-size:22px;text-align:center;font-variant-numeric:tabular-nums}
 .cval.tap{cursor:pointer}
 .cval.tap:active{opacity:.6}
+/* v42: ながら聞きの切り替えで何度も使うので、一時停止／再開を大きくする */
+.cpr{display:flex;gap:12px;margin-top:9px}
+.cpr .btn{margin-top:0}
+.cpr .pp{flex:3;font-size:21px;padding:0 6px;min-height:clamp(58px,9.5vh,80px);border:1px solid #e0a86a}
+.cpr .btn.ghost.pp{color:#e8ecf2;font-size:21px;font-weight:700}
+.cpr .sk{flex:1;font-size:13px;padding:0 4px;line-height:1.4}
+.rate5{display:flex;gap:6px;margin-top:4px}
+.rate5 .btn{flex:1;min-width:0;margin-top:0;font-size:12px;line-height:1.35;padding:9px 0}
 .cflash{position:fixed;top:0;left:0;right:0;bottom:0;z-index:30;pointer-events:none;
   background:#e0a86a;opacity:0;animation:cfl 1.5s ease-out}
 @keyframes cfl{0%{opacity:0}6%{opacity:.75}22%{opacity:.07}40%{opacity:.7}60%{opacity:.05}80%{opacity:.45}100%{opacity:0}}
@@ -374,11 +382,22 @@ const CARDIO_DEF={
    v7の HARDS（余裕/ちょうどよい/きつい）と同じ向きなので、過去の記録の hard と
    そのまま比べられる（数字の意味を変えない）。 */
 const RATES=["かるすぎる","ちょうどよい","きつすぎる"];
+/* v42（2026-12-29 指さしコメント「5段階評価へ」）: 間に「少しかるい」「少しきつい」を足して5段階にする。
+   ★入れる値は 1 / 1.5 / 2 / 2.5 / 3。**1・2・3 の意味は変えない**ので、過去の記録・グラフ・記録ハブはそのまま読める。
+   ★次回の提案が出るのは両端（1 と 3）だけ。間の2つは据え置き。 */
+const RATE5=[[1,"かるすぎる","かる<br>すぎる"],[1.5,"少しかるい","少し<br>かるい"],[2,"ちょうどよい","ちょうど<br>よい"],
+             [2.5,"少しきつい","少し<br>きつい"],[3,"きつすぎる","きつ<br>すぎる"]];
+function rateBtns(v, fn, bi){
+  return `<div class="rate5">${RATE5.map(function(r){
+    return `<button class="btn ${v===r[0]?"":"ghost"}" aria-label="${r[1]}" onclick="${fn}(${bi},${r[0]})">${r[2]}</button>`;
+  }).join("")}</div>`;
+}
 /* v9（2026-09-05）: 版の表示（ホーム最下部）。開いて1秒で新旧を見分けるため。
    中身を変えたら、ここも必ず上げる。 */
-const APPVER="B.M.C. ジム v41 ・ 2026-12-13";
+const APPVER="B.M.C. ジム v42 ・ 2026-12-29";
 const NORM=30;                    /* グラフの換算基準（30分あたり） */
 const HARDS=["余裕","ちょうどよい","きつい"];
+function hardTxt(h){ h=+h||2; return h===1.5?"少し余裕":(h===2.5?"少しきつい":HARDS[h-1]); }   /* v42 */
 
 
 
@@ -1397,7 +1416,7 @@ function lastRateRecOf(blockIdx){
     var r=DB.cardio[i];
     if(r.progId!==g.id || !r.rates) continue;
     var v=r.rates[blockIdx];
-    if(v===1||v===2||v===3) return {v:v, r:r};
+    if(v>=1 && v<=3) return {v:v, r:r};
     return null;   /* 直近の同じプログラムの回に評価が無ければ、そこで打ち切る */
   }
   return null;
@@ -1524,7 +1543,7 @@ function cardioCard(hideSec){
     </div>
     <button class="btn ghost" onclick="go('cgraph')">推移と記録（${n}回）</button>
     ${last?`<p class="note">前回 ${mdw(last.date)} ／ ${minSecTxt(last)} ${n1(last.dist)}km ${last.kcalEst!=null?"推定"+last.kcalEst:last.kcal}kcal</p>`:
-           `<p class="note">走り終わるとブロックごとに「かるすぎる／ちょうどよい／きつすぎる」を聞きます。<strong>「かるすぎる」を選んだブロックは、次回ここで1段上げる提案が出ます。</strong></p>`}
+           `<p class="note">走り終わるとブロックごとに、手ごたえを「かるすぎる」から「きつすぎる」までの5段階で聞きます。<strong>「かるすぎる」を選んだブロックは、次回ここで1段上げる提案が出ます。</strong></p>`}
   </div>`;
 }
 
@@ -1629,7 +1648,7 @@ function cLoop(){
      重なって流れるので、短いほうが拾える。区間名は入れない（傾斜と速度だけ）。
 
    ★既知の限界（作っていないもの）
-     走行中に区間を足す・飛ばす・一時停止すると**案内はずれる。**走り出した
+     走行中に区間を足す・飛ばす・一時停止すると**案内はずれる。**（v42: 一時停止は、再開のときに自動で掛け直す）走り出した
      ショートカットは Web ページから止められないので、**掛け直すと古い案内も
      鳴り続けて二重になる。**そのため掛け直すボタンは作っていない。
      ずれが実際に困るかを1〜2回走って確かめてから決める。
@@ -1664,8 +1683,10 @@ function cGuideArm(plan){
 /* v33: 掛け直し。★必ず指で押した操作の中から呼ぶ（画面がショートカットAppへ飛ぶ）。
    ショートカット側が「最初に入力をファイルへ保存→待つたびにファイルと自分の入力を比べ、違えば止まる」形に
    直してある前提（設定の「ショートカットを掛け直しに対応させた」＝cSet().guideRe）。直していないと古い案内も鳴り続けて二重になる。 */
-function cGuideRearm(){
-  if(!cRun || !cSet().guide || !cSet().guideRe) return false;
+/* v42: force＝設定の「掛け直しに対応させた」がオフでも掛け直す（一時停止からの再開で使う）。
+   ショートカット「有酸素ガイド」に止める手順が入っていることは 2026-12-16 にご本人が確認済み（routine v236 の記録）。 */
+function cGuideRearm(force){
+  if(!cRun || !cSet().guide || !(cSet().guideRe||force)) return false;
   var q=cPos(); if(q.done) return false;
   var nm=String(cSet().scName||"").trim(); if(!nm) return false;
   var txt=cGuideText(cRun.plan, {i:q.i, left:q.left});
@@ -1826,7 +1847,9 @@ function cPause(){
     cRun.lost += d;
     cRun.pAcc = (+cRun.pAcc||0) + d;   /* v15: 実時間から抜くぶん */
     cRun.paused=false;
-    if(cRun.resumed){ cRun.resumed=false; cSaveRun(); render(); cGuideRearm(); return; }   /* v33 */
+    cRun.resumed=false; cSaveRun(); render();
+    cGuideRearm(true);   /* v42: どの一時停止からの再開でも、案内を残り時間から掛け直す（v33 は「間違えて終えた」あとだけだった） */
+    return;
   }
   else { cRun.pauseAt=Date.now(); cRun.paused=true; }
   cSaveRun(); render();
@@ -2184,26 +2207,22 @@ function viewCRun(){
     <div class="ctimer" style="color:${q.done?"#7fd1c1":"#e8ecf2"}">${q.done?"おつかれさまでした":mmss(q.left)}</div>
     <div class="bigsub">${q.done?"下のボタンから記録に進めます":"この区間の残り"}</div>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    ${q.done?"":`<div class="row" style="margin-top:9px">
-      <button class="btn ghost" style="margin-top:0" onclick="cPause()">${cRun.paused?"再開":"一時停止"}</button>
-      <button class="btn ghost" style="margin-top:0" onclick="cSkip()">次の区間へ</button>
+    ${q.done?"":`<div class="cpr">
+      <button class="btn pp ${cRun.paused?"":"ghost"}" onclick="cPause()">${cRun.paused?"▶ 再開":"⏸ 一時停止"}</button>
+      <button class="btn ghost sk" onclick="cSkip()">次の<br>区間へ</button>
     </div>`}
   </div>
   </div>
   ${q.done?"":cPropLine()}
   ${q.done?"":cBalCard()}
   ${(!q.done && !cRun.paused && cSet().guide && cSet().guideRe)?`<button class="btn ghost" style="margin-top:0" onclick="cGuideRearm()">🔔 案内をいまから掛け直す</button>`:""}
-  ${(cRun.resumed && cRun.paused)?`<div class="card" style="padding:9px 12px;border-color:#3a5a7a"><p class="note" style="margin:0"><strong>押した時点で止めて戻りました。</strong>「再開」を押すと続きから動き出します${(cSet().guide&&cSet().guideRe)?"（案内も残り時間から掛け直します）":""}。</p></div>`:""}
+  ${(cRun.resumed && cRun.paused)?`<div class="card" style="padding:9px 12px;border-color:#3a5a7a"><p class="note" style="margin:0"><strong>押した時点で止めて戻りました。</strong>「再開」を押すと続きから動き出します${cSet().guide?"（案内も残り時間から掛け直します）":""}。</p></div>`:""}
   ${dn.length?`<div class="card" style="padding:12px 14px;border-color:#3a4152">
     <div class="bigsub" style="margin-bottom:6px">終わったブロックの手ごたえ<span style="opacity:.65">（いつ押しても構いません。時計は止まりません）</span></div>
     ${dn.map(function(bi){
       var b=(cRun.blocks||[])[bi], v=(cRun.rates||{})[bi];
       return `<div style="margin-top:7px"><b style="font-size:13.5px">${esc(blockName(b,bi))}</b>
-        <div class="row" style="margin-top:4px">
-          ${RATES.map(function(r,k){
-            return `<button class="btn ${v===k+1?"":"ghost"}" style="margin-top:0;font-size:13px;padding:7px 4px" onclick="cRate(${bi},${k+1})">${r}</button>`;
-          }).join("")}
-        </div></div>`;
+        ${rateBtns(v,"cRate",bi)}</div>`;
     }).join("")}
     <p class="note" style="margin:8px 0 0">あとで記録の画面でも入れられます。<strong>空のままでも構いません。</strong></p>
   </div>`:``}
@@ -2409,11 +2428,7 @@ function viewCIn(){
         : blockLine(b,bi);
       return `<div style="margin-top:10px"><b style="font-size:14px">${esc(blockName(b,bi))}</b>
         <div class="bigsub" style="margin:2px 0 5px">${shown}</div>
-        <div class="row">
-          ${RATES.map(function(r,k){
-            return `<button class="btn ${v===k+1?"":"ghost"}" style="margin-top:0;font-size:13px;padding:8px 4px" onclick="cinRate(${bi},${k+1})">${r}</button>`;
-          }).join("")}
-        </div></div>`;
+        ${rateBtns(v,"cinRate",bi)}</div>`;
     }).join("") || `<p class="note" style="margin:0">評価の対象になるブロックがありません。</p>`}
   </div>
   <div class="sec">この回の設定</div>
@@ -2598,7 +2613,7 @@ function viewCPlan(){
     <p class="note"><strong>開始を押すと、1度だけショートカットAppへ画面が飛びます。</strong>そのあとは、アプリを離れていても区間の切り替わりごとに<strong>通知の音 →「傾斜◯ 速度◯」の読み上げ</strong>が来ます（Kindleを聞きながらでも届きます）。
     <br><strong>アプリ自身の音では、離席中は鳴らせません。</strong>iOSが裏に回った瞬間に再生を止めるためです（実機で確認済み）。
     <br>📌 <strong>通知の音は消音スイッチに従います。</strong>消音にして走る日は鳴りません（画面の読み上げは消音でも喋るので、読書が聞こえても合図が鳴るとは限りません）。
-    <br>⚠️ <strong>走行中に区間を足す・飛ばす・止めると、案内はずれます。</strong>下の「掛け直し」に対応させてあれば、足す・飛ばすのあとに出る「⚖️ そろえる／このまま」を押したときに残り時間から掛け直します（v35）。</p>
+    <br>⚠️ <strong>一時停止から「再開」を押すと、案内は残り時間から自動で掛け直します</strong>（v42。画面が1度ショートカットAppへ飛びます）。止めているあいだは、先に渡した案内が鳴ることがあります。<br>⚠️ <strong>走行中に区間を足す・飛ばすと、案内はずれます。</strong>下の「掛け直し」に対応させてあれば、足す・飛ばすのあとに出る「⚖️ そろえる／このまま」を押したときに残り時間から掛け直します（v35）。</p>
     <label style="display:flex;align-items:center;gap:10px;font-size:14.5px;margin-top:10px">
       <input id="cp_gr" type="checkbox" style="width:22px;height:22px" ${cSet().guideRe?"checked":""}>
       ショートカットを「掛け直し」に対応させた（v33）
@@ -3002,13 +3017,13 @@ function viewCGraph0(KK){
   ${sel?`<div class="card">
     <div class="bigsub">${mdw(sel.date)} の中身</div>
     ${(sel.plan||[]).map(function(s){return `<div class="prev">${segLine(s)}</div>`}).join("")}
-    <p class="note">${minSecTxt(sel)} ／ ${n1(sel.dist)}km ／ ${sel.kcalEst!=null?"推定"+sel.kcalEst+"kcal（METs"+sel.mets+"）／ 機械"+sel.kcal:sel.kcal}kcal${sel.hr?" ／ 平均心拍"+sel.hr:""} ／ ${HARDS[(sel.hard||2)-1]}${sel.memo?"<br>"+esc(sel.memo):""}</p>
+    <p class="note">${minSecTxt(sel)} ／ ${n1(sel.dist)}km ／ ${sel.kcalEst!=null?"推定"+sel.kcalEst+"kcal（METs"+sel.mets+"）／ 機械"+sel.kcal:sel.kcal}kcal${sel.hr?" ／ 平均心拍"+sel.hr:""} ／ ${hardTxt(sel.hard)}${sel.memo?"<br>"+esc(sel.memo):""}</p>
   </div>${cActualCard(sel)}`:""}
   <div class="sec">一覧（新しい順）</div>
   <div class="card">
     ${A2.slice().reverse().map(function(r){
       var i=DB.cardio.indexOf(r), m=mainOf(r.plan||[]);   /* v26: 削除は元の並びの番号で */
-      return `<div class="log"><b>${mdw(r.date)}</b> ${minSecTxt(r)} ／ ${n1(r.dist)}km ／ ${r.kcalEst!=null?"推定"+r.kcalEst:r.kcal}kcal${r.hr?" ／ 心拍"+r.hr:""} ／ ${HARDS[(r.hard||2)-1]}
+      return `<div class="log"><b>${mdw(r.date)}</b> ${minSecTxt(r)} ／ ${n1(r.dist)}km ／ ${r.kcalEst!=null?"推定"+r.kcalEst:r.kcal}kcal${r.hr?" ／ 心拍"+r.hr:""} ／ ${hardTxt(r.hard)}
         <small>メイン ${siTxt(m.sp,m.inc," ・ ")} ／ 30分あたり ${n1(per30(r.dist,recMin(r)))}km・${Math.round(per30(kOf(r),recMin(r)))}kcal${r.memo?"<br>"+esc(r.memo):""}
         <br><span class="link" style="cursor:pointer;color:#6f7a8c;text-decoration:underline" onclick="cDel(${i})">この回を削除</span></small></div>`;
     }).join("")}

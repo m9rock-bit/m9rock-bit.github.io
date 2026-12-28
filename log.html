@@ -91,7 +91,7 @@ h1{font-size:21px;margin:2px 0 4px}
 var HKEY = "bmc_log_hub_v1";
 var RKEY = "bmc_routine_v1";
 var GKEY = "bmc_gym_v1";
-var APPVER = "B.M.C. 記録ハブ v22 ・ 2026-12-19";
+var APPVER = "B.M.C. 記録ハブ v23 ・ 2026-12-29";
 
 var H = {
   vault: "My Valut",
@@ -170,6 +170,8 @@ function cut(s, n){ s = String(s==null?"":s); return s.length>n ? s.slice(0,n)+"
 /* 速度・傾斜・分は小数1桁まで（6.8km/h・傾斜3%）。gym側の n1 と同じ見せ方。 */
 function n1(x){ return String(Math.round(num(x)*10)/10); }
 var RATES = ["かるすぎる","ちょうどよい","きつすぎる"];
+/* v23: gym v42 の5段階（1 / 1.5 / 2 / 2.5 / 3）。1・2・3 の言葉は今までと同じ。 */
+function rateTxt(v){ v = num(v); return v===1.5 ? "少しかるい" : v===2.5 ? "少しきつい" : (RATES[v-1] || ""); }
 /* 定義が変わったかどうかを見るだけの短い印。暗号用途ではない。 */
 function hash(s){
   var h = 5381, i;
@@ -429,7 +431,7 @@ function collect(){
          あとで既定を変えても過去は動かない（gym側の原則）。 */
       var rates = c.rates || {};
       segRows(c).forEach(function(x, i){
-        var rt = RATES[num(rates[x.b])-1] || "";
+        var rt = rateTxt(rates[x.b]);
         add("v"+c.date+"-"+i, c.date, line(c.date, "gym", "有酸素区間",
           (c.progName||"有酸素")+" › "+(x.lb||"区間"),
           (bk ? "レベル"+lvl(x.sp)+"・回転数"+Math.round(x.inc) : n1(x.sp)+"km/h・傾斜"+n1(x.inc)+"%")+(x.n>1 ? " ×"+x.n : ""),
